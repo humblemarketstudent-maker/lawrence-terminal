@@ -40,6 +40,7 @@ export function HelpDialog() {
     ["R", "Force-refresh feeds"],
     ["Esc", "Close the reader, brief, or help"],
     ["?", "Show this card"],
+    ["Find", "Watchlist Find: type a ticker or name, arrows move, Enter opens, Esc clears"],
     ["MKT", "Benchmarks, equity movers, and G10 FX sit under the command bar"],
   ];
   return (
