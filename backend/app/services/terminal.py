@@ -33,6 +33,9 @@ from app.schemas import (
 )
 from app.services.brief import build_brief
 from app.services.asia_calendar import fetch_asia_calendar
+from app.services.central_banks import empty_central_banks, fetch_central_banks
+from app.services.commodities import empty_commodities, fetch_commodities
+from app.services.cot import empty_cot, fetch_cot
 from app.services.macro import build_eco, build_wei, fetch_fred
 from app.services.research import download_research, empty_research
 from app.services.news import fetch_news
@@ -381,6 +384,54 @@ class Terminal:
             data=build_eco(fred, sample_macro=meta.source != "live", asia_events=events, asia_note=note),
             meta=meta,
         )
+
+    async def _market_section(self, key: str, ttl: int, provider: str, fetch, empty, section_cls):
+        if self.settings.disable_live:
+            return section_cls(
+                data=empty("Live feed off."),
+                meta=self._meta("fixture", provider, iso(), warning="Live feed off."),
+            )
+        hit = self.cache.get(key, allow_stale=True)
+        if hit and hit.fresh:
+            return hit.value
+        try:
+            board = await fetch()
+        except Exception as exc:
+            log.warning("%s refresh failed: %s", key, exc)
+            if hit:
+                stale = hit.value.model_copy(deep=True)
+                stale.meta.source = "cache"
+                stale.meta.stale = True
+                return stale
+            return section_cls(
+                data=empty("The feed did not respond."),
+                meta=self._meta("cache", provider, iso(), stale=True, warning="The feed did not respond."),
+            )
+        section = section_cls(data=board, meta=self._meta("live", provider, iso()))
+        self.cache.set(key, section, ttl)
+        return section
+
+    async def commodities_section(self):
+        from app.schemas import CommoditySection
+
+        return await self._market_section("cmd", 60, "yahoo", fetch_commodities, empty_commodities, CommoditySection)
+
+    async def central_banks_section(self):
+        from app.schemas import CentralBankSection
+
+        return await self._market_section(
+            "cb",
+            self.settings.cache_ttl_macro,
+            "official",
+            fetch_central_banks,
+            empty_central_banks,
+            CentralBankSection,
+        )
+
+    async def cot_section(self):
+        from app.schemas import CotSection
+
+        return await self._market_section("cot", self.settings.cache_ttl_macro, "cftc", fetch_cot, empty_cot, CotSection)
 
     async def research_section(self, symbol: str) -> ResearchSection:
         key = normalize_symbol(symbol)

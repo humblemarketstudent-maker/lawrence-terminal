@@ -7,6 +7,7 @@ import type {
   EcoBoard,
   FuncCode,
   History,
+  MarketCode,
   LayoutMode,
   Meta,
   NewsItem,
@@ -160,6 +161,7 @@ function loadPrefs(): Prefs {
 interface TerminalValue {
   symbol: string;
   func: FuncCode;
+  marketView: MarketCode;
   layout: LayoutMode;
   linked: boolean;
   timeframe: string;
@@ -194,6 +196,7 @@ interface TerminalValue {
   commandRef: RefObject<HTMLInputElement | null>;
   activeQuote: Quote | null;
   setFunc: (func: FuncCode) => void;
+  setMarketView: (view: MarketCode) => void;
   setLayout: (layout: LayoutMode) => void;
   setLinked: (linked: boolean) => void;
   setTimeframe: (timeframe: string) => void;
@@ -217,6 +220,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const [prefs] = useState(loadPrefs);
   const [symbol, setSymbol] = useState(prefs.symbol);
   const [func, setFuncState] = useState<FuncCode>(prefs.func);
+  const [marketView, setMarketViewState] = useState<MarketCode>("CMD");
   const [layout, setLayoutState] = useState<LayoutMode>(prefs.layout);
   const [linked, setLinkedState] = useState(prefs.linked);
   const [timeframe, setTimeframeState] = useState(prefs.timeframe);
@@ -385,6 +389,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   }, [symbol, func, layout, linked, timeframe, watchlist, density, recents, sortKey, sortDir]);
 
   const setFunc = useCallback((next: FuncCode) => setFuncState(next), []);
+  const setMarketView = useCallback((next: MarketCode) => setMarketViewState(next), []);
   const setLayout = useCallback((next: LayoutMode) => setLayoutState(next), []);
   const setLinked = useCallback((next: boolean) => setLinkedState(next), []);
 
@@ -427,6 +432,10 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       if ("error" in parsed) return parsed.error;
       if (parsed.func === "BRIEF") {
         void openBrief();
+        return null;
+      }
+      if (parsed.func === "CMD" || parsed.func === "CB" || parsed.func === "COT") {
+        setMarketViewState(parsed.func);
         return null;
       }
       setFuncState(parsed.func);
@@ -506,6 +515,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     () => ({
       symbol,
       func,
+      marketView,
       layout,
       linked,
       timeframe,
@@ -540,6 +550,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       commandRef,
       activeQuote,
       setFunc,
+      setMarketView,
       setLayout,
       setLinked,
       setTimeframe,
@@ -557,10 +568,10 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       focusCommand,
     }),
     [
-      symbol, func, layout, linked, timeframe, watchlist, density, recents, sortKey, sortDir, quotes, news, symbolNews, newsMeta, symbolNewsMeta,
+      symbol, func, marketView, layout, linked, timeframe, watchlist, density, recents, sortKey, sortDir, quotes, news, symbolNews, newsMeta, symbolNewsMeta,
       quoteMeta, eco, ecoMeta, profile, profileMeta, statements, statementsMeta, history, historyMeta,
       providers, loading, refreshing, banner, briefOpen, brief, briefLoading, activeNews,
-      helpOpen, activeQuote, setFunc, setLayout, setLinked, setTimeframe, selectTicker, runCommand, addTicker,
+      helpOpen, activeQuote, setFunc, setMarketView, setLayout, setLinked, setTimeframe, selectTicker, runCommand, addTicker,
       removeTicker, setDensity, setSort, refresh, openBrief, focusCommand,
     ],
   );

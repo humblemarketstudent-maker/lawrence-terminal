@@ -477,6 +477,86 @@ class DashboardSection(BaseModel):
     meta: Meta
 
 
+class CommodityRow(BaseModel):
+    name: str
+    symbol: str
+    contract: str | None = None
+    venue: str | None = None
+    currency: str | None = None
+    price: float | None = None
+    change: float | None = None
+    changePct: float | None = None
+    previousClose: float | None = None
+    dayHigh: float | None = None
+    dayLow: float | None = None
+    volume: float | None = None
+    status: Literal["ok", "unavailable"] = "unavailable"
+    reason: str | None = None
+    source: str = "Yahoo Finance chart"
+
+
+class CommodityBoard(BaseModel):
+    rows: list[CommodityRow]
+    note: str
+
+
+class CommoditySection(BaseModel):
+    data: CommodityBoard
+    meta: Meta
+
+
+class CentralBankRow(BaseModel):
+    id: str
+    bank: str
+    rateLabel: str
+    rateText: str | None = None
+    asOf: str | None = None
+    nextDecision: str | None = None
+    nextHkt: str | None = None
+    source: str
+    status: Literal["ok", "partial", "unavailable"] = "unavailable"
+    note: str | None = None
+
+
+class CentralBankBoard(BaseModel):
+    rows: list[CentralBankRow]
+    note: str
+
+
+class CentralBankSection(BaseModel):
+    data: CentralBankBoard
+    meta: Meta
+
+
+class CotRow(BaseModel):
+    id: str
+    label: str
+    market: str
+    group: str
+    reportDate: str | None = None
+    openInterest: int | None = None
+    category: str
+    long: int | None = None
+    short: int | None = None
+    spread: int | None = None
+    net: int | None = None
+    netChange: int | None = None
+    source: str
+    status: Literal["ok", "unavailable"] = "unavailable"
+    note: str | None = None
+
+
+class CotBoard(BaseModel):
+    reportDate: str | None = None
+    rows: list[CotRow]
+    note: str
+
+
+class CotSection(BaseModel):
+    data: CotBoard
+    meta: Meta
+
+
 class BootstrapResponse(BaseModel):
     quotes: QuoteSection
     news: NewsSection

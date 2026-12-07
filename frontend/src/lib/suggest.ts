@@ -1,4 +1,4 @@
-import { ALL_FUNCS, EXAMPLES, FUNC_HINT, GLOBAL_FUNCS, TICKER_FUNCS } from "./command.ts";
+import { ALL_FUNCS, EXAMPLES, FUNC_HINT, GLOBAL_FUNCS, MARKET_FUNCS, TICKER_FUNCS } from "./command.ts";
 import { deskLabel } from "./label.ts";
 import type { SearchHit } from "../types.ts";
 
@@ -49,9 +49,10 @@ export function buildSuggestions(
 ): SuggestionList {
   const raw = value.trim();
   if (!raw) {
+    const examples = [...EXAMPLES.slice(0, 5), "<CMD>", "<CB>", "<COT>", "<ECO>"];
     return {
       matched: false,
-      items: EXAMPLES.slice(0, 8).map((example) => {
+      items: examples.map((example) => {
         const code = example.match(/<([A-Z]+)>/)?.[1] ?? "";
         return { text: example, hint: FUNC_HINT[code] ?? "", name: "" };
       }),
@@ -105,6 +106,31 @@ export function buildSuggestions(
   for (const code of globals) {
     rows.push({ text: `<${code}>`, hint: FUNC_HINT[code] ?? "", name: "" });
   }
+  const markets = wanted && (MARKET_FUNCS as readonly string[]).includes(wanted)
+    ? [wanted, ...MARKET_FUNCS.filter((code) => code !== wanted)]
+    : [...MARKET_FUNCS];
+  for (const code of markets) {
+    rows.push({ text: `<${code}>`, hint: FUNC_HINT[code] ?? "", name: "" });
+  }
+  const upper = raw.toUpperCase();
+  const partial = upper.match(/<([A-Z]*)$/)?.[1];
+  const last = upper.split(/\s+/).pop() ?? "";
+  const prefix = partial != null
+    ? partial
+    : ALL_FUNCS.some((code) => last.length > 0 && code.startsWith(last))
+      ? last
+      : null;
+  if (prefix != null) {
+    const codes = prefix
+      ? ALL_FUNCS.filter((code) => code.startsWith(prefix))
+      : [...MARKET_FUNCS, ...GLOBAL_FUNCS];
+    const commands: Suggestion[] = codes.map((code) => ({
+      text: (TICKER_FUNCS as readonly string[]).includes(code) ? `${focus} <${code}>` : `<${code}>`,
+      hint: FUNC_HINT[code] ?? "",
+      name: (TICKER_FUNCS as readonly string[]).includes(code) ? focusName : "",
+    }));
+    rows.unshift(...commands);
+  }
   const seen = new Set<string>();
   return {
     matched: hits.length > 0,
@@ -112,6 +138,6 @@ export function buildSuggestions(
       if (seen.has(row.text)) return false;
       seen.add(row.text);
       return true;
-    }).slice(0, 12),
+    }).slice(0, 14),
   };
 }
