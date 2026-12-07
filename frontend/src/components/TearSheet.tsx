@@ -89,7 +89,7 @@ function PeerTable({
 }
 
 export function TearSheet() {
-  const { profile, profileMeta, activeQuote, selectTicker, filings, symbol } = useTerminal();
+  const { profile, profileMeta, activeQuote, selectTicker, symbol } = useTerminal();
   if (!profile) return <PanelFrame code="DES" title={symbol}><EmptyNote>Loading the tear sheet.</EmptyNote></PanelFrame>;
   const liveQuote = activeQuote && !activeQuote.sample && activeQuote.status === "ok" ? activeQuote : null;
   const price = profile.sample ? (liveQuote?.price ?? profile.price) : (profile.price ?? liveQuote?.price ?? null);
@@ -182,17 +182,6 @@ export function TearSheet() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <div>
-            <div className="mb-1 text-[10px] uppercase tracking-wide text-dim">Recent filings</div>
-            {filings.slice(0, 5).map((filing) => (
-              <a key={`${filing.form}-${filing.filed}-${filing.accession}`} href={filing.url} target="_blank" rel="noreferrer" className="flex gap-2 border-t border-border py-1 text-[11px] hover:text-amber">
-                <span className="w-12 text-amber">{filing.form}</span>
-                <span className="w-24 text-dim">{filing.filed}</span>
-                <span className="truncate">{filing.description}</span>
-              </a>
-            ))}
-            {filings.length === 0 ? <div className="text-[12px] text-muted">No SEC filings for this symbol.</div> : null}
           </div>
         </div>
         <div className="space-y-3">

@@ -1,14 +1,13 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useTerminal } from "../context/TerminalContext.tsx";
+import { AnalystPanel, DividendsPanel, EstimatesPanel } from "./ResearchPanels.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
 import { EcoPanel } from "./EcoPanel.tsx";
-import { FilingsPanel } from "./FilingsPanel.tsx";
 import { Financials } from "./Financials.tsx";
 import { NewsWire } from "./NewsWire.tsx";
 import { TearSheet } from "./TearSheet.tsx";
 import { Watchlist } from "./Watchlist.tsx";
-import { WeiPanel } from "./WeiPanel.tsx";
 
 class PanelError extends Component<{ name: string; children: ReactNode }, { message: string | null }> {
   state = { message: null as string | null };
@@ -31,9 +30,10 @@ function Main() {
     if (func === "GP") return <ChartPanel />;
     if (func === "FA") return <Financials />;
     if (func === "N") return <NewsWire mode="full" />;
-    if (func === "WEI") return <WeiPanel />;
     if (func === "ECO") return <EcoPanel />;
-    if (func === "FIL") return <FilingsPanel />;
+    if (func === "DVD") return <DividendsPanel />;
+    if (func === "EE") return <EstimatesPanel />;
+    if (func === "ANR") return <AnalystPanel />;
     return <TearSheet />;
   })();
   return <PanelError name={func}>{panel}</PanelError>;
@@ -41,11 +41,8 @@ function Main() {
 
 function Secondary() {
   const { func } = useTerminal();
-  if (func === "WEI") return <EcoPanel />;
-  if (func === "ECO") return <WeiPanel />;
-  if (func === "N") return <FilingsPanel />;
-  if (func === "GP") return <TearSheet />;
-  return <FilingsPanel />;
+  if (func === "DES") return <EcoPanel />;
+  return <TearSheet />;
 }
 
 function useMobile() {
@@ -129,7 +126,7 @@ export function Workspace() {
       <Panel id="main" defaultSize="54%" minSize="34%" className="h-full min-h-0"><Main /></Panel>
       <Separator className="w-1" />
       <Panel id="rail" defaultSize="24%" minSize="16%" className="h-full min-h-0">
-        {func === "N" ? <FilingsPanel /> : <NewsWire mode="rail" />}
+        {func === "N" ? <TearSheet /> : <NewsWire mode="rail" />}
       </Panel>
     </Group>
   );

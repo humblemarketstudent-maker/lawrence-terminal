@@ -17,7 +17,6 @@ from app.schemas import (
     BootstrapResponse,
     Brief,
     CompanyProfile,
-    FilingsSection,
     History,
     HistorySection,
     Meta,
@@ -27,13 +26,15 @@ from app.schemas import (
     Quote,
     QuoteSection,
     SearchHit,
+    ResearchSection,
     Statements,
     StatementsSection,
     SymbolBundle,
 )
 from app.services.brief import build_brief
-from app.services.filings import fetch_filings
+from app.services.asia_calendar import fetch_asia_calendar
 from app.services.macro import build_eco, build_wei, fetch_fred
+from app.services.research import download_research, empty_research
 from app.services.news import fetch_news
 from app.services.company import peer_rows, upcoming_events
 from app.services.describe import company_description
@@ -327,29 +328,6 @@ class Terminal:
             meta=global_section.meta.model_copy(update={"warning": None if filtered else f"No {symbol} headlines yet. Showing the desk stream."}),
         )
 
-    async def refresh_filings(self, symbol: str) -> None:
-        if self.settings.disable_live:
-            return
-        try:
-            filings = await fetch_filings(symbol, self.settings.sec_user_agent)
-        except Exception as exc:
-            log.warning("filings %s failed: %s", symbol, exc)
-            return
-        if not filings:
-            return
-        section = FilingsSection(data=filings, meta=self._meta("live", "sec", iso()))
-        self.cache.set(f"f:{symbol}", section, self.settings.cache_ttl_filings)
-
-    def filings_section(self, symbol: str) -> FilingsSection:
-        def factory():
-            filings = self.book.filings(symbol)
-            warning = None
-            if not filings:
-                warning = "No SEC submissions for this symbol. EDGAR covers US registrants."
-            return FilingsSection(data=filings, meta=self._meta("fixture", "sec" if filings else self.book.provider, self.book.as_of, warning=warning))
-
-        return self._section(f"f:{symbol}", factory)
-
     async def refresh_macro(self) -> None:
         if self.settings.disable_live:
             return
@@ -359,10 +337,15 @@ class Terminal:
         except Exception as exc:
             log.warning("macro refresh failed: %s", exc)
         self._macro_done = True
-        if not series or len(series) < 3:
-            return
-        self.cache.set("fred", series, self.settings.cache_ttl_macro)
-        self.cache.set("fred-meta", self._meta("live", "fred" if not self.settings.fred_api_key else "fred-api", iso()), self.settings.cache_ttl_macro)
+        if series and len(series) >= 3:
+            self.cache.set("fred", series, self.settings.cache_ttl_macro)
+            self.cache.set("fred-meta", self._meta("live", "fred" if not self.settings.fred_api_key else "fred-api", iso()), self.settings.cache_ttl_macro)
+        try:
+            asia = await fetch_asia_calendar()
+        except Exception as exc:
+            log.warning("asia calendar failed: %s", exc)
+            asia = {"events": [], "note": "Asia-Pacific calendar did not respond. No Asia rows are shown."}
+        self.cache.set("asia-cal", asia, self.settings.cache_ttl_macro)
 
     def _fred(self) -> tuple[dict, Meta]:
         hit = self.cache.get("fred", allow_stale=True)
@@ -390,7 +373,45 @@ class Terminal:
         from app.schemas import EcoSection
 
         fred, meta = self._fred()
-        return EcoSection(data=build_eco(fred, sample_macro=meta.source != "live"), meta=meta)
+        asia_hit = self.cache.get("asia-cal", allow_stale=True)
+        payload = asia_hit.value if asia_hit and not self.settings.disable_live else None
+        events = (payload or {}).get("events") or None
+        note = (payload or {}).get("note")
+        return EcoSection(
+            data=build_eco(fred, sample_macro=meta.source != "live", asia_events=events, asia_note=note),
+            meta=meta,
+        )
+
+    async def research_section(self, symbol: str) -> ResearchSection:
+        key = normalize_symbol(symbol)
+        if not key:
+            board = empty_research("")
+            return ResearchSection(data=board, meta=self._meta("fixture", "yfinance", iso(), warning="Symbol is required."))
+        if self.settings.disable_live:
+            return ResearchSection(
+                data=empty_research(key),
+                meta=self._meta("fixture", "yfinance", iso(), warning="Live feed off."),
+            )
+        cache_key = f"r:{key}"
+        hit = self.cache.get(cache_key, allow_stale=True)
+        if hit and hit.fresh:
+            return hit.value
+        try:
+            board = await asyncio.to_thread(download_research, key)
+        except Exception as exc:
+            log.warning("research %s failed: %s", key, exc)
+            if hit:
+                stale = hit.value.model_copy(deep=True)
+                stale.meta.source = "cache"
+                stale.meta.stale = True
+                return stale
+            return ResearchSection(
+                data=empty_research(key),
+                meta=self._meta("cache", "yfinance", iso(), stale=True, warning="Yahoo research feed did not respond."),
+            )
+        section = ResearchSection(data=board, meta=self._meta("live", "yfinance", iso()))
+        self.cache.set(cache_key, section, self.settings.cache_ttl_fundamentals)
+        return section
 
     def dashboard_section(self):
         quotes: dict[str, Quote] = {}
@@ -416,7 +437,6 @@ class Terminal:
         await asyncio.gather(
             self.refresh_fundamentals(symbol),
             self.refresh_history(symbol, range_key),
-            self.refresh_filings(symbol),
             self.refresh_news(symbol),
             return_exceptions=True,
         )
@@ -434,7 +454,6 @@ class Terminal:
             profile=self.profile_section(symbol),
             statements=self.statements_section(symbol),
             history=self.history_section(symbol, range_key),
-            filings=self.filings_section(symbol),
             news=self.news_section(symbol),
         )
 
@@ -498,7 +517,6 @@ class Terminal:
             "market": self.router.active_name,
             "macro": "fred" if not settings.fred_api_key else "fred-api",
             "news": "rss",
-            "filings": "sec",
             "live": not settings.disable_live,
             "snapshotAsOf": self.book.as_of if self.book.raw else None,
             "keys": {

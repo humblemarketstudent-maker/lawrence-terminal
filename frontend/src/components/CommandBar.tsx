@@ -25,7 +25,7 @@ function sessionOpen(timeZone: string, start: number, end: number, now: Date) {
 }
 
 export function CommandBar() {
-  const { commandRef, runCommand, openBrief, symbol, func, refreshing, watchlist, quotes } = useTerminal();
+  const { commandRef, runCommand, openBrief, setFunc, symbol, func, refreshing, watchlist, quotes } = useTerminal();
   const [value, setValue] = useState(`${symbol} <${func}>`);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,12 +190,21 @@ export function CommandBar() {
             <div className="text-[10px] text-dim">{local}</div>
           </div>
         </div>
+        <button
+          type="button"
+          title="ECO (F9)"
+          onClick={() => setFunc("ECO")}
+          className={`shrink-0 px-1.5 font-mono text-[11px] ${func === "ECO" ? "text-amber" : "text-muted hover:text-foreground"}`}
+        >
+          ECO
+          <span className="ml-1 text-[9px] text-dim">F9</span>
+        </button>
         <Button variant="amber" onClick={() => void openBrief()}>
           Brief
         </Button>
       </div>
       <div className="flex h-5 items-center px-3 text-[10px] text-dim">
-        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP chart · FA financials · N news · FIL filings · / to focus</span>}
+        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP · FA · N · DVD · EE · ANR · ECO on the right · / to focus</span>}
         {refreshing ? <span className="ml-auto text-amber">REFRESH</span> : null}
       </div>
       {refreshing ? (

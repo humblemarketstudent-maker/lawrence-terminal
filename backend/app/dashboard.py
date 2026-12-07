@@ -1,9 +1,8 @@
 """Market strip, equity movers, and G10 FX for the desk header.
 
 The strip is cash indexes, FX, and the US 2-year yield. Futures are not shown.
-Symbols below were checked against the Yahoo chart on 2026-11-23. TOPIX still
-has no working public cash symbol (^TPX, ^TOPIX, and 998405.T do not quote),
-so that row stays unavailable.
+Symbols below were checked against the Yahoo chart on 2026-12-07. TOPIX is not
+on the strip: ^TPX and 998405.T still do not quote.
 
 Change is versus the previous session. Thin histories such as CSI 300 use
 Yahoo's full-day change when the daily bars do not include a prior close.
@@ -11,6 +10,8 @@ Yahoo's full-day change when the daily bars do not include a prior close.
 Verified cash symbols
 - S&P 500 ^GSPC, NASDAQ 100 ^NDX, Euro Stoxx 50 ^STOXX50E, DAX ^GDAXI,
   FTSE 100 ^FTSE, Nikkei 225 ^N225, S&P/ASX 200 ^AXJO, KOSPI ^KS11
+- Hang Seng ^HSI, HSCEI ^HSCE, Hang Seng TECH HSTECH.HK,
+  ChiNext 399006.SZ, STAR 50 000688.SS
 - CSI 300 000300.SS, CSI 500 000905.SS, CSI 1000 000852.SS
 - TWSE ^TWII (TSEC capitalization-weighted index), Singapore STI ^STI,
   Nifty 50 ^NSEI, KLCI ^KLSE, SET50 ^SET50.BK
@@ -53,15 +54,11 @@ STRIP: tuple[_Spec, ...] = (
     _Spec("CSI 300", "Equity Index", "index", "000300.SS", ("CSI300", "CSI 300")),
     _Spec("KOSPI", "Equity Index", "index", "^KS11", ("KOSPI",)),
     _Spec("Nikkei 225", "Equity Index", "index", "^N225", ("Nikkei", "N225")),
-    _Spec(
-        "TOPIX",
-        "Equity Index",
-        "index",
-        None,
-        ("TOPIX", "TPX"),
-        reason="No public Yahoo index symbol",
-        link=False,
-    ),
+    _Spec("Hang Seng", "Equity Index", "index", "^HSI", ("HSI", "Hang Seng")),
+    _Spec("HSCEI (Hang Seng China Enterprises)", "Equity Index", "index", "^HSCE", ("HSCEI", "HSCE")),
+    _Spec("HSTech (Hang Seng TECH)", "Equity Index", "index", "HSTECH.HK", ("HSTECH", "HSTech")),
+    _Spec("China ChiNext", "Equity Index", "index", "399006.SZ", ("ChiNext", "CHINEXT")),
+    _Spec("China STAR50", "Equity Index", "index", "000688.SS", ("STAR50", "STAR 50")),
     _Spec("S&P/ASX 200", "Equity Index", "index", "^AXJO", ("ASX200", "ASX 200")),
     _Spec("CSI 500", "Equity Index", "index", "000905.SS", ("CSI500", "CSI 500")),
     _Spec("CSI 1000", "Equity Index", "index", "000852.SS", ("CSI1000", "CSI 1000")),

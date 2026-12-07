@@ -42,9 +42,10 @@ Focus it with `/`. Examples:
 | `AAPL US <GP>` | Candles or line, volume, SMA 20/50/200, RSI, MACD, VWAP, compare mode |
 | `AAPL US <FA>` | Income, balance, cash flow, ratios, YoY toggle, CSV export |
 | `AAPL US <N>` | Ticker news across Reuters, Bloomberg, WSJ, and Yahoo Finance |
-| `AAPL US <FIL>` | Recent SEC 10-K, 10-Q, 8-K, and Form 4 filings |
-| `<WEI>` | S&P 500, Nasdaq, Dow, Hang Seng, Nikkei, FTSE, DAX, Treasuries, DXY, WTI, gold, bitcoin |
-| `<ECO>` | CPI, payrolls, unemployment, FOMC / ECB, PMI — consensus, actual, prior |
+| `AAPL US <DVD>` | Dividend yield, last dividend, ex-date, and recent dividend history |
+| `AAPL US <EE>` | Upcoming earnings date, forward estimates, and recent surprise |
+| `AAPL US <ANR>` | Analyst consensus, rating mix, and price target |
+| `<ECO>` | US calendar plus Asia-Pacific releases. The ECO control sits on the right of the command bar (F9) |
 | `<BRIEF>` | Copy-ready morning note from the current book |
 
 `700 HK` normalizes to `0700.HK`. `ASML NA` normalizes to `ASML.AS`. Indexes and futures keep their Yahoo symbols (`^HSI`, `GC=F`, `USDHKD=X`).
@@ -65,7 +66,7 @@ The default book is `SPY QQQ NVDA AAPL MSFT 0700.HK 9988.HK ^HSI GC=F ^TNX`. Add
 
 ## Data and adapters
 
-`DATA_PROVIDER` selects the quote source. `yfinance` is the default and also the fallback when a keyed provider misses a symbol or a field. History and statements stay on yfinance. Macro prefers the FRED observations API when `FRED_API_KEY` is set, otherwise the public FRED CSV. News is RSS only (Google News site queries for Reuters, Bloomberg, WSJ, and Yahoo Finance, plus the publisher link). Filings use the SEC submissions API with `SEC_USER_AGENT`.
+`DATA_PROVIDER` selects the quote source. `yfinance` is the default and also the fallback when a keyed provider misses a symbol or a field. History, statements, dividends, earnings estimates, and analyst recommendations stay on public Yahoo data. Macro prefers the FRED observations API when `FRED_API_KEY` is set, otherwise the public FRED CSV. The Asia-Pacific calendar uses the Forex Factory public week feed when that feed responds. News is RSS only (Google News site queries for Reuters, Bloomberg, WSJ, and Yahoo Finance, plus the publisher link).
 
 Nothing in the repo is a secret. Do not commit a filled-in `.env`.
 
@@ -91,7 +92,7 @@ cd frontend && npx tsc -b --noEmit
 ```
 backend/app
   adapters/     yfinance plus optional Finnhub, FMP, Alpha Vantage, Twelve Data
-  services/     statements, news, filings, FRED, morning brief
+  services/     statements, news, dividends, estimates, FRED, morning brief
   book.py       snapshot and builtin fallback
   main.py       FastAPI routes
 frontend/src

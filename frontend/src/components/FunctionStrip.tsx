@@ -6,9 +6,9 @@ const TABS: Array<{ code: FuncCode; key: string }> = [
   { code: "GP", key: "F3" },
   { code: "FA", key: "F4" },
   { code: "N", key: "F5" },
-  { code: "FIL", key: "F6" },
-  { code: "WEI", key: "F7" },
-  { code: "ECO", key: "F8" },
+  { code: "DVD", key: "F6" },
+  { code: "EE", key: "F7" },
+  { code: "ANR", key: "F8" },
 ];
 
 export function FunctionStrip() {

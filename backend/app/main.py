@@ -164,13 +164,6 @@ async def dashboard():
     return terminal.dashboard_section()
 
 
-@app.get("/api/wei")
-async def wei():
-    terminal = get_terminal()
-    terminal._kick("macro", terminal.refresh_macro)
-    return terminal.wei_section()
-
-
 @app.get("/api/eco")
 async def eco():
     terminal = get_terminal()
@@ -178,14 +171,12 @@ async def eco():
     return terminal.eco_section()
 
 
-@app.get("/api/filings/{symbol}")
-async def filings(symbol: str):
-    terminal = get_terminal()
+@app.get("/api/research/{symbol}")
+async def research(symbol: str):
     key = normalize_symbol(symbol)
     if not key:
         raise HTTPException(status_code=400, detail="symbol is required")
-    terminal._kick(f"f:{key}", lambda: terminal.refresh_filings(key))
-    return terminal.filings_section(key)
+    return await get_terminal().research_section(key)
 
 
 @app.get("/api/search")

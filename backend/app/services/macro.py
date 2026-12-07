@@ -193,7 +193,12 @@ def _sample_consensus(actual: float | None, digits: int = 1) -> float | None:
     return round(bumped, digits)
 
 
-def build_eco(fred: dict[str, list], sample_macro: bool) -> EcoBoard:
+def build_eco(
+    fred: dict[str, list],
+    sample_macro: bool,
+    asia_events: list[EcoEvent] | None = None,
+    asia_note: str | None = None,
+) -> EcoBoard:
     today = utcnow().date()
     cpi_rows = _rows(fred.get("CPIAUCSL"))
     un_rows = _rows(fred.get("UNRATE"))
@@ -207,7 +212,7 @@ def build_eco(fred: dict[str, list], sample_macro: bool) -> EcoBoard:
 
     events: list[EcoEvent] = []
 
-    def add(event_id: str, when: date, clock: str, region: str, title: str, category: str, importance: str, actual, prior, unit: str, digits: int, actual_sample: bool):
+    def add(event_id: str, when: date, clock: str, region: str, title: str, category: str, importance: str, actual, prior, unit: str, digits: int, actual_sample: bool, area: str = "US"):
         consensus = _sample_consensus(actual if actual is not None else prior, digits)
         events.append(
             EcoEvent(
@@ -224,6 +229,8 @@ def build_eco(fred: dict[str, list], sample_macro: bool) -> EcoBoard:
                 unit=unit,
                 consensusSample=consensus is not None,
                 actualSample=actual_sample and actual is not None,
+                area=area,  # type: ignore[arg-type]
+                source="Desk calendar",
             )
         )
 
@@ -259,11 +266,13 @@ def build_eco(fred: dict[str, list], sample_macro: bool) -> EcoBoard:
     events[-1].consensus = 50.2
     events[-1].consensusSample = True
     ecb = _business_day(date(next_month.year, next_month.month, 18))
-    add("ecb-next", ecb, "08:15", "EA", "ECB rate decision", "RATES", "high", None, None, "%", 2, False)
+    add("ecb-next", ecb, "08:15", "EA", "ECB rate decision", "RATES", "high", None, None, "%", 2, False, area="EA")
     events[-1].consensus = 2.15
     events[-1].consensusSample = True
 
-    events.sort(key=lambda item: (item.date, item.time))
+    if asia_events:
+        events.extend(asia_events)
+    events.sort(key=lambda item: (item.date, item.time, item.event))
     series = [
         EcoSeries(id="cpi", name="CPI YoY", value=cpi, unit="%", change=(cpi - cpi_prior) if cpi is not None and cpi_prior is not None else None, spark=_cpi_spark(cpi_rows)),
         EcoSeries(id="unrate", name="Unemployment", value=unemp, unit="%", change=(unemp - unemp_prior) if unemp is not None and unemp_prior is not None else None, spark=_spark(un_rows, 36)),
@@ -276,6 +285,8 @@ def build_eco(fred: dict[str, list], sample_macro: bool) -> EcoBoard:
         "Consensus prints are desk samples for layout and surprise math — not a licensed economist survey — and are flagged in the table. "
         "Release dates follow the regular statistical calendar and can shift by a session."
     )
+    if asia_note:
+        note = f"{note} {asia_note}"
     return EcoBoard(events=events, series=series, note=note)
 
 

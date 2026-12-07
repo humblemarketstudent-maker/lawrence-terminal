@@ -1,4 +1,4 @@
-import type { Bootstrap, Brief, DashboardBoard, History, NewsItem, Quote, SearchHit, Section, SymbolBundle, WeiBoard, EcoBoard, Filing } from "../types.ts";
+import type { Bootstrap, Brief, DashboardBoard, EcoBoard, History, NewsItem, Quote, ResearchBoard, SearchHit, Section, SymbolBundle } from "../types.ts";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -41,9 +41,8 @@ export const api = {
     getJSON<Section<History>>(`/api/history/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}`),
   news: (symbol?: string) => getJSON<Section<NewsItem[]>>(`/api/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`),
   dashboard: () => getJSON<Section<DashboardBoard>>("/api/dashboard"),
-  wei: () => getJSON<Section<WeiBoard>>("/api/wei"),
   eco: () => getJSON<Section<EcoBoard>>("/api/eco"),
-  filings: (symbol: string) => getJSON<Section<Filing[]>>(`/api/filings/${encodeURIComponent(symbol)}`),
+  research: (symbol: string) => getJSON<Section<ResearchBoard>>(`/api/research/${encodeURIComponent(symbol)}`),
   search: async (q: string) => (await getJSON<{ results: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}`)).results,
   refresh: (symbols: string[], scope = "all", range = "1Y") => postJSON<{ ok: boolean }>("/api/refresh", { symbols, scope, range }),
   brief: (symbols: string[]) => postJSON<Brief>("/api/brief", { symbols }),

@@ -257,6 +257,85 @@ export interface EcoEvent {
   unit: string;
   consensusSample: boolean;
   actualSample: boolean;
+  area?: "US" | "EA" | "ASIA";
+  source?: string | null;
+  sourceTime?: string | null;
+  consensusText?: string | null;
+  actualText?: string | null;
+  priorText?: string | null;
+}
+
+export interface DividendPrint {
+  exDate: string;
+  amount: number;
+}
+
+export interface DividendBoard {
+  symbol: string;
+  currency: string | null;
+  yieldPct: number | null;
+  annualRate: number | null;
+  lastAmount: number | null;
+  lastExDate: string | null;
+  payDate: string | null;
+  history: DividendPrint[];
+}
+
+export interface EstimateRow {
+  period: string;
+  label: string;
+  epsAvg: number | null;
+  epsLow: number | null;
+  epsHigh: number | null;
+  revenueAvg: number | null;
+  growthPct: number | null;
+  analysts: number | null;
+}
+
+export interface SurpriseRow {
+  date: string;
+  epsEstimate: number | null;
+  epsActual: number | null;
+  surprisePct: number | null;
+}
+
+export interface EarningsBoard {
+  symbol: string;
+  currency: string | null;
+  nextDate: string | null;
+  nextTime: string | null;
+  nextSourceTime: string | null;
+  estimates: EstimateRow[];
+  surprises: SurpriseRow[];
+}
+
+export interface RatingMix {
+  period: string;
+  label: string;
+  strongBuy: number | null;
+  buy: number | null;
+  hold: number | null;
+  sell: number | null;
+  strongSell: number | null;
+}
+
+export interface AnalystBoard {
+  symbol: string;
+  currency: string | null;
+  consensus: string | null;
+  meanScore: number | null;
+  analysts: number | null;
+  targetLow: number | null;
+  targetMean: number | null;
+  targetMedian: number | null;
+  targetHigh: number | null;
+  ratings: RatingMix[];
+}
+
+export interface ResearchBoard {
+  dividends: DividendBoard;
+  earnings: EarningsBoard;
+  analyst: AnalystBoard;
 }
 
 export interface EcoSeries {
@@ -294,7 +373,6 @@ export interface SymbolBundle {
   profile: Section<CompanyProfile>;
   statements: Section<Statements>;
   history: Section<History>;
-  filings: Section<Filing[]>;
   news: Section<NewsItem[]>;
 }
 
@@ -302,7 +380,6 @@ export interface Providers {
   market: string;
   macro: string;
   news: string;
-  filings: string;
   live: boolean;
   snapshotAsOf: string | null;
   keys: Record<string, boolean>;
@@ -368,7 +445,7 @@ export interface Bootstrap {
   providers: Providers;
 }
 
-export type FuncCode = "DES" | "GP" | "FA" | "N" | "FIL" | "WEI" | "ECO";
+export type FuncCode = "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO";
 export type LayoutMode = 1 | 2 | 3 | 4;
 export type NewsSource = "ALL" | "REUTERS" | "BLOOMBERG" | "WSJ" | "YAHOO";
 export type NewsAsset = "ALL" | "Equities" | "Macro/Rates" | "Asia/EM" | "Tech" | "Energy";
