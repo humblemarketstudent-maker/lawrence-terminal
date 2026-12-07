@@ -96,7 +96,7 @@ def test_bootstrap_paints_the_desk():
         assert body["wei"]["data"]["points"]
         assert body["wei"]["data"]["curve"]
         assert body["eco"]["data"]["events"]
-        assert body["bundle"]["filings"]["data"]
+        assert "filings" not in body["bundle"]
         apple = next(quote for quote in body["quotes"]["data"] if quote["symbol"] == "AAPL")
         last = body["bundle"]["history"]["data"]["bars"][-1]["close"]
         assert abs(apple["price"] - last) < 0.05

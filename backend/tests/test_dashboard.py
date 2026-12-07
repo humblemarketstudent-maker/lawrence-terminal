@@ -63,7 +63,11 @@ def test_verified_symbols_and_aliases():
         "CSI 300",
         "KOSPI",
         "Nikkei 225",
-        "TOPIX",
+        "Hang Seng",
+        "HSCEI (Hang Seng China Enterprises)",
+        "HSTech (Hang Seng TECH)",
+        "China ChiNext",
+        "China STAR50",
         "S&P/ASX 200",
         "CSI 500",
         "CSI 1000",
@@ -83,6 +87,11 @@ def test_verified_symbols_and_aliases():
         assert futures not in symbols
     assert "^KS11" in symbols
     assert "^N225" in symbols
+    assert "^HSI" in symbols
+    assert "^HSCE" in symbols
+    assert "HSTECH.HK" in symbols
+    assert "399006.SZ" in symbols
+    assert "000688.SS" in symbols
     assert "^AXJO" in symbols
     assert "000905.SS" in symbols
     assert "000852.SS" in symbols
@@ -112,8 +121,9 @@ def test_verified_symbols_and_aliases():
     assert aliases["usdjpy"] == "USD/JPY"
     assert aliases["audusd"] == "AUD/USD"
     assert TWO_YEAR_SERIES == "DGS2"
-    topix = next(spec for spec in STRIP if spec.name == "TOPIX")
-    assert topix.symbol is None
+    assert not any(spec.name == "TOPIX" for spec in STRIP)
+    hangseng = next(spec for spec in STRIP if spec.name == "Hang Seng")
+    assert hangseng.symbol == "^HSI"
 
 
 def test_two_year_uses_fred_dgs2_not_the_bill_or_the_ten_year():
@@ -134,9 +144,11 @@ def test_two_year_uses_fred_dgs2_not_the_bill_or_the_ten_year():
     assert row.symbol == "DGS2"
     assert ten.price is None
     assert ten.status == "pending"
-    topix = next(item for item in section.data.strip if item.name == "TOPIX")
-    assert topix.status == "unavailable"
-    assert topix.price is None
+    assert not any(item.name == "TOPIX" for item in section.data.strip)
+    hangseng = next(item for item in section.data.strip if item.name == "Hang Seng")
+    assert hangseng.status == "pending"
+    assert hangseng.price is None
+    assert hangseng.symbol == "^HSI"
 
 
 def test_sample_and_partial_books_do_not_publish_numbers():
@@ -197,8 +209,10 @@ def test_dashboard_route_has_no_placeholder_prices_when_live_is_off():
             assert row["price"] is None
             assert row["change"] is None
             assert row["status"] == "unavailable"
-        topix = next(row for row in payload["data"]["strip"] if row["name"] == "TOPIX")
-        assert "Yahoo" in (topix["reason"] or "")
+        assert not any(row["name"] == "TOPIX" for row in payload["data"]["strip"])
+        hangseng = next(row for row in payload["data"]["strip"] if row["name"] == "Hang Seng")
+        assert hangseng["symbol"] == "^HSI"
+        assert hangseng["price"] is None
         sti = next(row for row in payload["data"]["strip"] if row["name"] == "Singapore STI")
         assert sti["symbol"] == "^STI"
         assert sti["price"] is None

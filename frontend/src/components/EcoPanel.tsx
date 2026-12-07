@@ -11,6 +11,11 @@ function print(value: number | null, unit: string) {
   return `${value.toFixed(unit === "%" ? 2 : 1)}${unit === "%" ? "%" : ""}`;
 }
 
+function published(text: string | null | undefined, value: number | null, unit: string) {
+  if (text) return text;
+  return print(value, unit);
+}
+
 function surprise(event: EcoEvent) {
   if (event.actual == null || event.consensus == null) return null;
   return event.actual - event.consensus;
@@ -19,7 +24,11 @@ function surprise(event: EcoEvent) {
 export function EcoPanel() {
   const { eco, ecoMeta } = useTerminal();
   const [category, setCategory] = useState("ALL");
-  const events = (eco?.events ?? []).filter((event) => category === "ALL" || event.category === category);
+  const [area, setArea] = useState("ALL");
+  const events = (eco?.events ?? []).filter((event) => {
+    const areaOk = area === "ALL" || (event.area ?? (event.region === "US" ? "US" : event.region === "EA" ? "EA" : "ASIA")) === area;
+    return areaOk && (category === "ALL" || event.category === category);
+  });
   return (
     <PanelFrame code="ECO" title="Economic calendar" right={<SourcePill meta={ecoMeta} />}>
       <div className="space-y-3 p-2">
@@ -35,7 +44,13 @@ export function EcoPanel() {
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {["ALL", "US", "ASIA"].map((item) => (
+            <button key={item} type="button" onClick={() => setArea(item)} className={`px-2 py-1 text-[10px] ${area === item ? "bg-amber text-background" : "text-muted"}`}>
+              {item}
+            </button>
+          ))}
+          <span className="mx-1 text-dim">|</span>
           {["ALL", "CPI", "LABOR", "RATES", "PMI"].map((item) => (
             <button key={item} type="button" onClick={() => setCategory(item)} className={`px-2 py-1 text-[10px] ${category === item ? "bg-amber text-background" : "text-muted"}`}>
               {item}
@@ -57,20 +72,24 @@ export function EcoPanel() {
                 return (
                   <tr key={event.id} className="border-t border-border">
                     <td className="px-2 py-1">{event.date}</td>
-                    <td className="px-2 py-1 text-muted">{event.time}</td>
+                    <td className="px-2 py-1 text-muted" title={event.sourceTime ?? ""}>
+                      {event.time || "—"}
+                      {event.sourceTime ? <div className="text-[9px] text-dim">{event.sourceTime}</div> : null}
+                    </td>
                     <td className="px-2 py-1">{event.region}</td>
                     <td className="px-2 py-1">
                       {event.event} {event.importance === "high" ? <span className="text-amber">●</span> : null}
+                      <div className="text-[9px] text-dim">{event.source || "—"}</div>
                     </td>
                     <td className="px-2 py-1" title={event.consensusSample ? "Sample desk consensus, not a licensed survey." : ""}>
-                      {print(event.consensus, event.unit)}
+                      {published(event.consensusText, event.consensus, event.unit)}
                       {event.consensusSample ? <span className="ml-1 text-[9px] text-amber">SMP</span> : null}
                     </td>
                     <td className="px-2 py-1">
-                      {print(event.actual, event.unit)}
+                      {published(event.actualText, event.actual, event.unit)}
                       {event.actualSample ? <span className="ml-1 text-[9px] text-amber">SMP</span> : null}
                     </td>
-                    <td className="px-2 py-1 text-muted">{print(event.prior, event.unit)}</td>
+                    <td className="px-2 py-1 text-muted">{published(event.priorText, event.prior, event.unit)}</td>
                     <td className={`px-2 py-1 ${toneClass(toneOf(delta))}`}>{delta == null ? "—" : formatSigned(delta, event.unit === "k" ? 0 : 2)}</td>
                   </tr>
                 );

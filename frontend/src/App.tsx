@@ -28,20 +28,21 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · F2-F8 functions · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F9 functions · 1-4 layout · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );
 }
 
-const FUNCTION_KEYS: Record<string, "DES" | "GP" | "FA" | "N" | "FIL" | "WEI" | "ECO"> = {
+const FUNCTION_KEYS: Record<string, "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO"> = {
   F2: "DES",
   F3: "GP",
   F4: "FA",
   F5: "N",
-  F6: "FIL",
-  F7: "WEI",
-  F8: "ECO",
+  F6: "DVD",
+  F7: "EE",
+  F8: "ANR",
+  F9: "ECO",
 };
 
 function Hotkeys() {

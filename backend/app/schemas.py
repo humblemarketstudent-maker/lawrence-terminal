@@ -259,6 +259,12 @@ class EcoEvent(BaseModel):
     unit: str
     consensusSample: bool = False
     actualSample: bool = False
+    area: Literal["US", "EA", "ASIA"] = "US"
+    source: str | None = None
+    sourceTime: str | None = None
+    consensusText: str | None = None
+    actualText: str | None = None
+    priorText: str | None = None
 
 
 class EcoSeries(BaseModel):
@@ -274,6 +280,84 @@ class EcoBoard(BaseModel):
     events: list[EcoEvent]
     series: list[EcoSeries]
     note: str
+
+
+class DividendPrint(BaseModel):
+    exDate: str
+    amount: float
+
+
+class DividendBoard(BaseModel):
+    symbol: str
+    currency: str | None = None
+    yieldPct: float | None = None
+    annualRate: float | None = None
+    lastAmount: float | None = None
+    lastExDate: str | None = None
+    payDate: str | None = None
+    history: list[DividendPrint] = Field(default_factory=list)
+
+
+class EstimateRow(BaseModel):
+    period: str
+    label: str
+    epsAvg: float | None = None
+    epsLow: float | None = None
+    epsHigh: float | None = None
+    revenueAvg: float | None = None
+    growthPct: float | None = None
+    analysts: int | None = None
+
+
+class SurpriseRow(BaseModel):
+    date: str
+    epsEstimate: float | None = None
+    epsActual: float | None = None
+    surprisePct: float | None = None
+
+
+class EarningsBoard(BaseModel):
+    symbol: str
+    currency: str | None = None
+    nextDate: str | None = None
+    nextTime: str | None = None
+    nextSourceTime: str | None = None
+    estimates: list[EstimateRow] = Field(default_factory=list)
+    surprises: list[SurpriseRow] = Field(default_factory=list)
+
+
+class RatingMix(BaseModel):
+    period: str
+    label: str
+    strongBuy: int | None = None
+    buy: int | None = None
+    hold: int | None = None
+    sell: int | None = None
+    strongSell: int | None = None
+
+
+class AnalystBoard(BaseModel):
+    symbol: str
+    currency: str | None = None
+    consensus: str | None = None
+    meanScore: float | None = None
+    analysts: int | None = None
+    targetLow: float | None = None
+    targetMean: float | None = None
+    targetMedian: float | None = None
+    targetHigh: float | None = None
+    ratings: list[RatingMix] = Field(default_factory=list)
+
+
+class ResearchBoard(BaseModel):
+    dividends: DividendBoard
+    earnings: EarningsBoard
+    analyst: AnalystBoard
+
+
+class ResearchSection(BaseModel):
+    data: ResearchBoard
+    meta: Meta
 
 
 class Brief(BaseModel):
@@ -336,7 +420,6 @@ class SymbolBundle(BaseModel):
     profile: ProfileSection
     statements: StatementsSection
     history: HistorySection
-    filings: FilingsSection
     news: NewsSection
 
 

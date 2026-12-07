@@ -5,7 +5,6 @@ import type {
   Brief,
   CompanyProfile,
   EcoBoard,
-  Filing,
   FuncCode,
   History,
   LayoutMode,
@@ -15,7 +14,6 @@ import type {
   Quote,
   Statements,
   SymbolBundle,
-  WeiBoard,
 } from "../types.ts";
 
 const DEFAULT_WATCHLIST = [
@@ -122,7 +120,7 @@ interface Prefs {
 }
 
 function loadPrefs(): Prefs {
-    const funcs: FuncCode[] = ["DES", "GP", "FA", "N", "FIL", "WEI", "ECO"];
+    const funcs: FuncCode[] = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR", "ECO"];
     const base: Prefs = {
       symbol: "AAPL",
       func: "DES",
@@ -176,8 +174,6 @@ interface TerminalValue {
   newsMeta: Meta | null;
   symbolNewsMeta: Meta | null;
   quoteMeta: Meta | null;
-  wei: WeiBoard | null;
-  weiMeta: Meta | null;
   eco: EcoBoard | null;
   ecoMeta: Meta | null;
   profile: CompanyProfile | null;
@@ -186,8 +182,6 @@ interface TerminalValue {
   statementsMeta: Meta | null;
   history: History | null;
   historyMeta: Meta | null;
-  filings: Filing[];
-  filingsMeta: Meta | null;
   providers: Providers | null;
   loading: boolean;
   refreshing: boolean;
@@ -237,8 +231,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const [newsMeta, setNewsMeta] = useState<Meta | null>(null);
   const [symbolNewsMeta, setSymbolNewsMeta] = useState<Meta | null>(null);
   const [quoteMeta, setQuoteMeta] = useState<Meta | null>(null);
-  const [wei, setWei] = useState<WeiBoard | null>(null);
-  const [weiMeta, setWeiMeta] = useState<Meta | null>(null);
   const [eco, setEco] = useState<EcoBoard | null>(null);
   const [ecoMeta, setEcoMeta] = useState<Meta | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
@@ -247,8 +239,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const [statementsMeta, setStatementsMeta] = useState<Meta | null>(null);
   const [history, setHistory] = useState<History | null>(null);
   const [historyMeta, setHistoryMeta] = useState<Meta | null>(null);
-  const [filings, setFilings] = useState<Filing[]>([]);
-  const [filingsMeta, setFilingsMeta] = useState<Meta | null>(null);
   const [providers, setProviders] = useState<Providers | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -284,8 +274,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     setStatementsMeta(bundle.statements.meta);
     setHistory(bundle.history.data);
     setHistoryMeta(bundle.history.meta);
-    setFilings(bundle.filings.data);
-    setFilingsMeta(bundle.filings.meta);
     setSymbolNews(bundle.news.data);
     setSymbolNewsMeta(bundle.news.meta);
   }, []);
@@ -323,8 +311,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         setQuoteMeta(payload.quotes.meta);
         setNews(payload.news.data);
         setNewsMeta(payload.news.meta);
-        setWei(payload.wei.data);
-        setWeiMeta(payload.wei.meta);
         setEco(payload.eco.data);
         setEcoMeta(payload.eco.meta);
         setProviders(payload.providers);
@@ -347,13 +333,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       api
         .symbol(symbolRef.current, frameRef.current)
         .then((bundle) => applyBundle(bundle))
-        .catch(() => undefined);
-      api
-        .wei()
-        .then((section) => {
-          setWei(section.data);
-          setWeiMeta(section.meta);
-        })
         .catch(() => undefined);
       api
         .eco()
@@ -504,8 +483,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       setQuoteMeta(payload.quotes.meta);
       setNews(payload.news.data);
       setNewsMeta(payload.news.meta);
-      setWei(payload.wei.data);
-      setWeiMeta(payload.wei.meta);
       setEco(payload.eco.data);
       setEcoMeta(payload.eco.meta);
       setProviders(payload.providers);
@@ -543,8 +520,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       newsMeta,
       symbolNewsMeta,
       quoteMeta,
-      wei,
-      weiMeta,
       eco,
       ecoMeta,
       profile,
@@ -553,8 +528,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       statementsMeta,
       history,
       historyMeta,
-      filings,
-      filingsMeta,
       providers,
       loading,
       refreshing,
@@ -585,8 +558,8 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     }),
     [
       symbol, func, layout, linked, timeframe, watchlist, density, recents, sortKey, sortDir, quotes, news, symbolNews, newsMeta, symbolNewsMeta,
-      quoteMeta, wei, weiMeta, eco, ecoMeta, profile, profileMeta, statements, statementsMeta, history, historyMeta,
-      filings, filingsMeta, providers, loading, refreshing, banner, briefOpen, brief, briefLoading, activeNews,
+      quoteMeta, eco, ecoMeta, profile, profileMeta, statements, statementsMeta, history, historyMeta,
+      providers, loading, refreshing, banner, briefOpen, brief, briefLoading, activeNews,
       helpOpen, activeQuote, setFunc, setLayout, setLinked, setTimeframe, selectTicker, runCommand, addTicker,
       removeTicker, setDensity, setSort, refresh, openBrief, focusCommand,
     ],

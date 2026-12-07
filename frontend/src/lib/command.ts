@@ -1,7 +1,7 @@
 import type { FuncCode } from "../types.ts";
 
-export const TICKER_FUNCS = ["DES", "GP", "FA", "N", "FIL"] as const;
-export const GLOBAL_FUNCS = ["WEI", "ECO", "BRIEF"] as const;
+export const TICKER_FUNCS = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR"] as const;
+export const GLOBAL_FUNCS = ["ECO", "BRIEF"] as const;
 export const ALL_FUNCS = [...TICKER_FUNCS, ...GLOBAL_FUNCS] as const;
 
 export interface ParsedCommand {
@@ -31,7 +31,7 @@ export function parseCommand(input: string): ParsedCommand | { error: string } {
     return { func: "DES", symbol: rest };
   }
   if (!(ALL_FUNCS as readonly string[]).includes(func)) {
-    return { error: "Unknown function. Use DES, GP, FA, N, FIL, WEI, ECO, or BRIEF." };
+    return { error: "Unknown function. Use DES, GP, FA, N, DVD, EE, ANR, ECO, or BRIEF." };
   }
   if (!rest) {
     if ((GLOBAL_FUNCS as readonly string[]).includes(func) || func === "N") {
@@ -47,11 +47,12 @@ export const EXAMPLES = [
   "AAPL US <GP>",
   "AAPL US <FA>",
   "AAPL US <N>",
-  "AAPL US <FIL>",
+  "AAPL US <DVD>",
+  "AAPL US <EE>",
+  "AAPL US <ANR>",
   "NVDA US <GP>",
   "0700 HK <DES>",
   "MSFT US <FA>",
-  "<WEI>",
   "<ECO>",
   "<BRIEF>",
 ];
@@ -61,8 +62,9 @@ export const FUNC_HINT: Record<string, string> = {
   GP: "Price & volume chart",
   FA: "Financial statements",
   N: "News wire",
-  FIL: "SEC filings",
-  WEI: "World indices & macro",
+  DVD: "Dividends",
+  EE: "Earnings estimates",
+  ANR: "Analyst recommendations",
   ECO: "Economic calendar",
   BRIEF: "Morning note",
 };
