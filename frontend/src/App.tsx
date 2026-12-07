@@ -3,6 +3,7 @@ import { BriefDialog, HelpDialog } from "./components/BriefDialog.tsx";
 import { CommandBar } from "./components/CommandBar.tsx";
 import { FunctionStrip } from "./components/FunctionStrip.tsx";
 import { MarketDashboard } from "./components/MarketDashboard.tsx";
+import { MarketPanel } from "./components/MarketPanel.tsx";
 import { NewsDrawer } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
 import { TerminalProvider, useTerminal } from "./context/TerminalContext.tsx";
@@ -28,7 +29,7 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · F2-F9 functions · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F9 functions · CMD CB COT below · 1-4 layout · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );
@@ -102,6 +103,7 @@ function Shell() {
       <div className="min-h-0 flex-1">
         <Workspace />
       </div>
+      <MarketPanel />
       <StatusBar />
       <BriefDialog />
       <HelpDialog />

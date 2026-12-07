@@ -445,7 +445,73 @@ export interface Bootstrap {
   providers: Providers;
 }
 
+export interface CommodityRow {
+  name: string;
+  symbol: string;
+  contract: string | null;
+  venue: string | null;
+  currency: string | null;
+  price: number | null;
+  change: number | null;
+  changePct: number | null;
+  previousClose: number | null;
+  dayHigh: number | null;
+  dayLow: number | null;
+  volume: number | null;
+  status: "ok" | "unavailable";
+  reason: string | null;
+  source: string;
+}
+
+export interface CommodityBoard {
+  rows: CommodityRow[];
+  note: string;
+}
+
+export interface CentralBankRow {
+  id: string;
+  bank: string;
+  rateLabel: string;
+  rateText: string | null;
+  asOf: string | null;
+  nextDecision: string | null;
+  nextHkt: string | null;
+  source: string;
+  status: "ok" | "partial" | "unavailable";
+  note: string | null;
+}
+
+export interface CentralBankBoard {
+  rows: CentralBankRow[];
+  note: string;
+}
+
+export interface CotRow {
+  id: string;
+  label: string;
+  market: string;
+  group: string;
+  reportDate: string | null;
+  openInterest: number | null;
+  category: string;
+  long: number | null;
+  short: number | null;
+  spread: number | null;
+  net: number | null;
+  netChange: number | null;
+  source: string;
+  status: "ok" | "unavailable";
+  note: string | null;
+}
+
+export interface CotBoard {
+  rows: CotRow[];
+  reportDate: string | null;
+  note: string;
+}
+
 export type FuncCode = "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO";
+export type MarketCode = "CMD" | "CB" | "COT";
 export type LayoutMode = 1 | 2 | 3 | 4;
 export type NewsSource = "ALL" | "REUTERS" | "BLOOMBERG" | "WSJ" | "YAHOO";
 export type NewsAsset = "ALL" | "Equities" | "Macro/Rates" | "Asia/EM" | "Tech" | "Energy";

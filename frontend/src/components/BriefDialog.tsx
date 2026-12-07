@@ -45,6 +45,7 @@ export function HelpDialog() {
     ["F7", "EE earnings estimates"],
     ["F8", "ANR analyst recommendations"],
     ["F9", "ECO calendar, on the right of the command bar"],
+    ["CMD CB COT", "Bottom panel: commodity futures, central banks, CFTC positioning. They do not change the company function."],
     ["1 2 3 4", "Switch workspace layout"],
     ["R", "Force-refresh feeds"],
     ["Esc", "Close the reader, brief, or help"],

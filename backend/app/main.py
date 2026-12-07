@@ -171,6 +171,21 @@ async def eco():
     return terminal.eco_section()
 
 
+@app.get("/api/cmd")
+async def commodities():
+    return await get_terminal().commodities_section()
+
+
+@app.get("/api/cb")
+async def central_banks():
+    return await get_terminal().central_banks_section()
+
+
+@app.get("/api/cot")
+async def cot():
+    return await get_terminal().cot_section()
+
+
 @app.get("/api/research/{symbol}")
 async def research(symbol: str):
     key = normalize_symbol(symbol)

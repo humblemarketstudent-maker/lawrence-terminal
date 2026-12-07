@@ -87,7 +87,7 @@ export function CommandBar() {
     setHistory((current) => [text, ...current.filter((item) => item !== text)].slice(0, 20));
     setHistoryIndex(-1);
     const parsed = parseCommand(text);
-    if (!("error" in parsed) && parsed.func !== "BRIEF") {
+    if (!("error" in parsed) && parsed.func !== "BRIEF" && parsed.func !== "CMD" && parsed.func !== "CB" && parsed.func !== "COT") {
       setValue(text.toUpperCase());
     }
     setOpen(false);
@@ -204,7 +204,7 @@ export function CommandBar() {
         </Button>
       </div>
       <div className="flex h-5 items-center px-3 text-[10px] text-dim">
-        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP · FA · N · DVD · EE · ANR · ECO on the right · / to focus</span>}
+        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP · FA · N · DVD · EE · ANR · ECO on the right · CMD CB COT in the bottom panel · / to focus</span>}
         {refreshing ? <span className="ml-auto text-amber">REFRESH</span> : null}
       </div>
       {refreshing ? (
