@@ -35,13 +35,23 @@ export function HelpDialog() {
   const { helpOpen, setHelpOpen } = useTerminal();
   const rows = [
     ["/", "Focus the command bar"],
-    ["Enter", "Run AAPL US <DES>, <WEI>, <ECO>, <BRIEF>"],
+    ["Enter", "Run the highlighted command, or the text you typed"],
+    ["Tab", "Complete the highlighted command"],
+    ["F2", "DES company view"],
+    ["F3", "GP chart"],
+    ["F4", "FA financials"],
+    ["F5", "N news"],
+    ["F6", "FIL filings"],
+    ["F7", "WEI world indices"],
+    ["F8", "ECO calendar"],
     ["1 2 3 4", "Switch workspace layout"],
     ["R", "Force-refresh feeds"],
     ["Esc", "Close the reader, brief, or help"],
     ["?", "Show this card"],
     ["Find", "Watchlist Find: type a ticker or name, arrows move, Enter opens, Esc clears"],
-    ["MKT", "Benchmarks, equity movers, and G10 FX sit under the command bar"],
+    ["Sort", "Watchlist headers sort ticker, last, change, and volume. Book restores cap order."],
+    ["Recents", "Symbols you opened. Click one to reopen it in the current function."],
+    ["MKT", "Benchmarks, equity movers, and G10 FX sit under the function strip"],
   ];
   return (
     <Modal open={helpOpen} onOpenChange={setHelpOpen} title="KEYS">

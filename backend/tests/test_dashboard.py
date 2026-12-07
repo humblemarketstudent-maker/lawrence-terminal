@@ -33,13 +33,18 @@ def _quote(symbol: str, price: float, change_pct: float, volume: float, *, sampl
 
 
 def test_equity_book_keeps_every_name():
-    assert len(DEFAULT_WATCHLIST) == 513
-    assert len(set(DEFAULT_WATCHLIST)) == 513
+    assert len(DEFAULT_WATCHLIST) == 518
+    assert len(set(DEFAULT_WATCHLIST)) == 518
     assert len(ASIA_INDEX_SYMBOLS) == 33
     assert set(ASIA_INDEX_SYMBOLS) <= set(DEFAULT_WATCHLIST)
+    assert DEFAULT_WATCHLIST[-len(ASIA_INDEX_SYMBOLS):] == list(ASIA_INDEX_SYMBOLS)
     equities = equity_universe()
-    assert len(equities) == 480
+    assert len(equities) == 485
     assert equities == [symbol for symbol in DEFAULT_WATCHLIST if symbol not in set(ASIA_INDEX_SYMBOLS)]
+    for symbol in ("IBKR", "BE", "NSE.BO", "009150.KS", "LITE", "CVE.TO", "HUM", "RWE.DE", "LHX", "WAB", "BRK-B", "9984.T", "9434.T"):
+        assert symbol in equities
+    for symbol in ("NFTN", "WBD", "544937.BO", "SREN.SW", "BPAC11.SA", "GOOGL", "BRK-A"):
+        assert symbol not in DEFAULT_WATCHLIST
     assert not any(symbol.startswith("^") for symbol in equities)
     root = Path(__file__).resolve().parents[2]
     client = (root / "frontend/src/context/TerminalContext.tsx").read_text()
@@ -184,7 +189,7 @@ def test_dashboard_route_has_no_placeholder_prices_when_live_is_off():
         assert body.status_code == 200
         payload = body.json()
         assert [row["name"] for row in payload["data"]["strip"]] == [spec.name for spec in STRIP]
-        assert payload["data"]["movers"]["universe"] == 480
+        assert payload["data"]["movers"]["universe"] == 485
         assert payload["data"]["movers"]["activity"] == "volume"
         assert payload["data"]["movers"]["active"] == []
         assert len(payload["data"]["fx"]) == 9
