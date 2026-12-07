@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTerminal } from "../context/TerminalContext.tsx";
-import { EXAMPLES, FUNC_HINT, parseCommand } from "../lib/command.ts";
+import { api } from "../lib/api.ts";
+import { parseCommand } from "../lib/command.ts";
+import { buildSuggestions } from "../lib/suggest.ts";
+import type { SearchHit } from "../types.ts";
+
+const EMPTY_HITS: SearchHit[] = [];
 import { Button } from "./ui/button.tsx";
 
 function sessionOpen(timeZone: string, start: number, end: number, now: Date) {
@@ -20,13 +25,15 @@ function sessionOpen(timeZone: string, start: number, end: number, now: Date) {
 }
 
 export function CommandBar() {
-  const { commandRef, runCommand, openBrief, symbol, func, refreshing, watchlist } = useTerminal();
+  const { commandRef, runCommand, openBrief, symbol, func, refreshing, watchlist, quotes } = useTerminal();
   const [value, setValue] = useState(`${symbol} <${func}>`);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
+  const [picked, setPicked] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [catalog, setCatalog] = useState<SearchHit[]>([]);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -38,17 +45,31 @@ export function CommandBar() {
     setValue((current) => (document.activeElement === commandRef.current ? current : `${symbol} <${func}>`));
   }, [symbol, func, commandRef]);
 
-  const suggestions = useMemo(() => {
-    const query = value.trim().toUpperCase();
-    if (!query) return EXAMPLES.slice(0, 8);
-    const tickerHits = watchlist
-      .filter((item) => item.toUpperCase().includes(query))
-      .slice(0, 6)
-      .map((item) => `${item} <DES>`);
-    const examples = EXAMPLES.filter((example) => example.toUpperCase().includes(query));
-    const pool = [...tickerHits, ...examples.filter((example) => !tickerHits.includes(example))];
-    return (pool.length ? pool : EXAMPLES).slice(0, 8);
-  }, [value, watchlist]);
+  const queryNeedle = value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const catalogHits = queryNeedle.length < 2 ? EMPTY_HITS : catalog;
+
+  useEffect(() => {
+    if (queryNeedle.length < 2) return;
+    let cancel = false;
+    const timer = window.setTimeout(() => {
+      api.search(queryNeedle).then((hits) => {
+        if (!cancel) setCatalog(hits);
+      }).catch(() => {
+        if (!cancel) setCatalog([]);
+      });
+    }, 160);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, [queryNeedle]);
+
+  const suggestionList = useMemo(
+    () => buildSuggestions(value, symbol, watchlist, quotes, catalogHits),
+    [catalogHits, quotes, symbol, value, watchlist],
+  );
+  const suggestions = suggestionList.items;
+  const safeCursor = Math.min(cursor, Math.max(suggestions.length - 1, 0));
 
   const sessions = [
     ["US", sessionOpen("America/New_York", 9.5, 16, now)],
@@ -99,51 +120,61 @@ export function CommandBar() {
               setValue(event.target.value);
               setError(null);
               setCursor(0);
+              setPicked(false);
               setOpen(true);
             }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                setCursor((index) => Math.min(suggestions.length - 1, index + 1));
+                setOpen(true);
+                setPicked(true);
+                setCursor(Math.min(suggestions.length - 1, safeCursor + 1));
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
-                if (open && cursor > 0) setCursor((index) => index - 1);
-                else if (history.length) {
+                if (open && safeCursor > 0) {
+                  setPicked(true);
+                  setCursor(safeCursor - 1);
+                } else if (history.length) {
                   const next = Math.min(history.length - 1, historyIndex + 1);
                   setHistoryIndex(next);
                   setValue(history[next] ?? value);
+                  setOpen(false);
                 }
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                commit(open && suggestions[cursor] && value.trim().length < 2 ? suggestions[cursor] : value);
+                const highlighted = open ? suggestions[safeCursor] : undefined;
+                const typed = value.trim();
+                commit(highlighted && (picked || typed.length < 2 || suggestionList.matched) ? highlighted.text : value);
               } else if (event.key === "Escape") {
                 setOpen(false);
                 event.currentTarget.blur();
-              } else if (event.key === "Tab" && suggestions[cursor]) {
+              } else if (event.key === "Tab" && suggestions[safeCursor]) {
                 event.preventDefault();
-                setValue(suggestions[cursor]);
+                setValue(suggestions[safeCursor].text);
+                setOpen(true);
               }
             }}
             className="h-8 w-full border border-border bg-panel pl-6 pr-2 font-mono text-[13px] text-foreground outline-none placeholder:text-dim focus:border-amber"
           />
           {open ? (
             <ul className="absolute left-0 right-0 top-9 z-40 border border-border bg-panel">
-              {suggestions.map((example, index) => {
-                const code = example.match(/<([A-Z]+)>/)?.[1] ?? "";
-                return (
-                  <li key={example}>
+              {suggestions.map((item, index) => (
+                  <li key={item.text}>
                     <button
                       type="button"
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => commit(example)}
-                      className={`flex w-full items-center gap-3 px-2 py-1 text-left text-[12px] ${index === cursor ? "bg-amber/10 text-amber" : "text-foreground"}`}
+                      onMouseEnter={() => {
+                        setPicked(true);
+                        setCursor(index);
+                      }}
+                      onClick={() => commit(item.text)}
+                      className={`flex w-full items-center gap-3 px-2 py-1 text-left text-[12px] ${index === safeCursor ? "bg-amber/10 text-amber" : "text-foreground"}`}
                     >
-                      <span className="w-40">{example}</span>
-                      <span className="text-[10px] text-muted">{FUNC_HINT[code]}</span>
+                      <span className="w-44 shrink-0 truncate">{item.text}</span>
+                      <span className="min-w-0 flex-1 truncate text-[10px] text-muted">{item.name ? `${item.name} · ` : ""}{item.hint}</span>
                     </button>
                   </li>
-                );
-              })}
+                ))}
             </ul>
           ) : null}
         </div>

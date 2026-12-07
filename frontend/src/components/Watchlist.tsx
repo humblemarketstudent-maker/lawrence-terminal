@@ -1,26 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useTerminal } from "../context/TerminalContext.tsx";
+import { useTerminal, type WatchSortKey } from "../context/TerminalContext.tsx";
 import { formatCompact, formatMove, formatPrice, toneClass } from "../lib/format.ts";
+import { deskLabel } from "../lib/label.ts";
 import type { Quote } from "../types.ts";
 import { PanelFrame, RangeTrack, Sparkline, useFlash } from "./bits.tsx";
 import { Input } from "./ui/input.tsx";
-
-function bloombergLabel(symbol: string): string {
-  if (symbol.endsWith(".HK")) {
-    const core = symbol.slice(0, -3).replace(/^0+/, "") || "0";
-    return `${core} HK`;
-  }
-  if (symbol.endsWith(".L")) return `${symbol.slice(0, -2)} LN`;
-  if (symbol.endsWith(".AS")) return `${symbol.slice(0, -3)} NA`;
-  if (symbol.endsWith(".DE")) return `${symbol.slice(0, -3)} GR`;
-  if (symbol.endsWith(".PA")) return `${symbol.slice(0, -3)} FP`;
-  if (symbol.endsWith(".T")) return `${symbol.slice(0, -2)} JP`;
-  if (symbol.startsWith("^")) return `${symbol.slice(1)} Index`;
-  if (symbol.endsWith("=X")) return `${symbol.slice(0, -2)} Curncy`;
-  if (symbol.endsWith("=F")) return `${symbol.slice(0, -2)} Comdty`;
-  if (symbol.endsWith("-USD")) return `${symbol.slice(0, -4)} Curncy`;
-  return `${symbol} US`;
-}
 
 function displayName(quote: Quote | undefined): string {
   if (!quote) return "Loading";
@@ -92,8 +76,44 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
   );
 }
 
+function SortHeader({
+  label,
+  sortId,
+  active,
+  dir,
+  onSort,
+}: {
+  label: string;
+  sortId: WatchSortKey;
+  active: WatchSortKey;
+  dir: "asc" | "desc";
+  onSort: (key: WatchSortKey) => void;
+}) {
+  const on = active === sortId;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(sortId)}
+      className={on ? "text-amber" : "text-dim hover:text-foreground"}
+      aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      {label}
+      {on ? <span className="ml-0.5">{dir === "asc" ? "▲" : "▼"}</span> : null}
+    </button>
+  );
+}
+
+function sortValue(symbol: string, key: WatchSortKey, quotes: Record<string, Quote>): number | string | null {
+  const quote = quotes[symbol];
+  if (key === "label") return (quote?.label ?? deskLabel(symbol)).toLowerCase();
+  if (key === "last") return quote?.price ?? null;
+  if (key === "change") return quote?.changePct ?? null;
+  if (key === "volume") return quote?.volume ?? null;
+  return null;
+}
+
 export function Watchlist() {
-  const { watchlist, addTicker, quoteMeta, quotes, symbol: active, selectTicker, density, setDensity } = useTerminal();
+  const { watchlist, addTicker, quoteMeta, quotes, symbol: active, selectTicker, density, setDensity, sortKey, sortDir, setSort } = useTerminal();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState<{ key: string; index: number } | null>(null);
@@ -101,17 +121,33 @@ export function Watchlist() {
   const filtering = query.trim().length > 0;
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return watchlist;
-    return watchlist.filter((symbol) => {
-      const quote = quotes[symbol];
-      const label = (quote?.label ?? bloombergLabel(symbol)).toLowerCase();
-      const name = (quote?.name ?? "").toLowerCase();
-      return symbol.toLowerCase().includes(needle) || label.includes(needle) || name.includes(needle);
+    const filtered = !needle
+      ? watchlist
+      : watchlist.filter((symbol) => {
+          const quote = quotes[symbol];
+          const label = (quote?.label ?? deskLabel(symbol)).toLowerCase();
+          const name = (quote?.name ?? "").toLowerCase();
+          return symbol.toLowerCase().includes(needle) || label.includes(needle) || name.includes(needle);
+        });
+    if (sortKey === "book") return filtered;
+    const direction = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const left = sortValue(a, sortKey, quotes);
+      const right = sortValue(b, sortKey, quotes);
+      if (left == null && right == null) return watchlist.indexOf(a) - watchlist.indexOf(b);
+      if (left == null) return 1;
+      if (right == null) return -1;
+      if (typeof left === "string" && typeof right === "string") {
+        const compared = left.localeCompare(right) * direction;
+        return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
+      }
+      const compared = (Number(left) - Number(right)) * direction;
+      return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
     });
-  }, [query, quotes, watchlist]);
+  }, [query, quotes, sortDir, sortKey, watchlist]);
   const countLabel = filtering ? `${visible.length} of ${watchlist.length}` : String(watchlist.length);
-  const cursorKey = `${query}\n${query.trim() ? "" : active}`;
-  const fallback = query.trim() ? 0 : Math.max(watchlist.indexOf(active), 0);
+  const cursorKey = `${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
+  const fallback = query.trim() ? 0 : Math.max(visible.indexOf(active), 0);
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
   const highlight = Math.min(rawHighlight, Math.max(visible.length - 1, 0));
   const highlightedSymbol = visible[highlight] ?? "";
@@ -119,7 +155,7 @@ export function Watchlist() {
   useEffect(() => {
     if (!highlightedSymbol) return;
     listRef.current?.querySelector<HTMLElement>(`[data-idx="${CSS.escape(highlightedSymbol)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [highlightedSymbol, query]);
+  }, [highlightedSymbol, query, sortDir, sortKey]);
 
   function moveHighlight(delta: number) {
     const max = Math.max(visible.length - 1, 0);
@@ -183,6 +219,22 @@ export function Watchlist() {
               Full
             </button>
           </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-0.5 text-[9px] uppercase tracking-wide" data-testid="watchlist-sort">
+          <SortHeader label="Ticker" sortId="label" active={sortKey} dir={sortDir} onSort={setSort} />
+          <span className="ml-auto flex items-center gap-2">
+            <SortHeader label="Last" sortId="last" active={sortKey} dir={sortDir} onSort={setSort} />
+            <SortHeader label="Chg%" sortId="change" active={sortKey} dir={sortDir} onSort={setSort} />
+            {density === "full" || sortKey === "volume" ? <SortHeader label="Vol" sortId="volume" active={sortKey} dir={sortDir} onSort={setSort} /> : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSort("book")}
+            className={sortKey === "book" ? "text-amber" : "text-dim hover:text-foreground"}
+            aria-pressed={sortKey === "book"}
+          >
+            Book
+          </button>
         </div>
         <div id="watchlist-rows" ref={listRef} className="min-h-0 flex-1 overflow-auto" role="listbox" aria-label="Watchlist">
           {visible.length === 0 ? <div className="px-2 py-3 text-[11px] text-dim">No match</div> : null}

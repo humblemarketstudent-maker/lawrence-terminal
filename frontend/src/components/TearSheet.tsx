@@ -121,6 +121,19 @@ export function TearSheet() {
             <Field label="52w low" value={formatPrice(profile.week52Low, profile.assetClass)} />
             <Field label="Fwd P/E" value={profile.forwardPE == null ? "—" : `${profile.forwardPE.toFixed(2)}x`} />
             <Field label="P/B" value={profile.priceToBook == null ? "—" : `${profile.priceToBook.toFixed(2)}x`} />
+            <Field label="Mkt cap" value={formatCompact(profile.marketCap ?? liveQuote?.marketCap ?? activeQuote?.marketCap)} />
+            <Field label="Volume" value={formatCompact(profile.volume ?? liveQuote?.volume ?? activeQuote?.volume, 1)} />
+            <Field
+              label="Avg vol 30d"
+              value={
+                (liveQuote?.avgVolume30d ?? activeQuote?.avgVolume30d) != null
+                  ? formatCompact(liveQuote?.avgVolume30d ?? activeQuote?.avgVolume30d, 1)
+                  : (liveQuote?.volumeRatio ?? activeQuote?.volumeRatio) != null
+                    ? `${(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio)?.toFixed(2)}x 30d`
+                    : "—"
+              }
+              title={(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio) != null ? `${(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio)?.toFixed(2)}x vs 30d` : undefined}
+            />
           </div>
           <div className="border border-border px-2 py-1.5 text-[12px]" title={profile.eventsReason ?? ""}>
             <div className="text-[9px] uppercase tracking-wide text-dim">Upcoming events</div>

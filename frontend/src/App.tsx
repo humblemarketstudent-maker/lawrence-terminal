@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BriefDialog, HelpDialog } from "./components/BriefDialog.tsx";
 import { CommandBar } from "./components/CommandBar.tsx";
+import { FunctionStrip } from "./components/FunctionStrip.tsx";
 import { MarketDashboard } from "./components/MarketDashboard.tsx";
 import { NewsDrawer } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
@@ -27,14 +28,24 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F8 functions · 1-4 layout · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );
 }
 
+const FUNCTION_KEYS: Record<string, "DES" | "GP" | "FA" | "N" | "FIL" | "WEI" | "ECO"> = {
+  F2: "DES",
+  F3: "GP",
+  F4: "FA",
+  F5: "N",
+  F6: "FIL",
+  F7: "WEI",
+  F8: "ECO",
+};
+
 function Hotkeys() {
-  const { setLayout, refresh, focusCommand, setHelpOpen, setBriefOpen, setActiveNews } = useTerminal();
+  const { setLayout, setFunc, refresh, focusCommand, setHelpOpen, setBriefOpen, setActiveNews } = useTerminal();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -47,6 +58,12 @@ function Hotkeys() {
         return;
       }
       if (typing) return;
+      const fn = FUNCTION_KEYS[event.key];
+      if (fn && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setFunc(fn);
+        return;
+      }
       if (event.key === "/") {
         event.preventDefault();
         focusCommand();
@@ -61,7 +78,7 @@ function Hotkeys() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusCommand, refresh, setActiveNews, setBriefOpen, setHelpOpen, setLayout]);
+  }, [focusCommand, refresh, setActiveNews, setBriefOpen, setFunc, setHelpOpen, setLayout]);
   return null;
 }
 
@@ -79,6 +96,7 @@ function Shell() {
       <Hotkeys />
       <Title />
       <CommandBar />
+      <FunctionStrip />
       <MarketDashboard />
       <div className="min-h-0 flex-1">
         <Workspace />
