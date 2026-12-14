@@ -354,31 +354,63 @@ def exchange_for(symbol: str, hinted: str | None = None) -> str:
     return row["exchange"] if row else ""
 
 
+# Suffix -> Bloomberg exchange code for cash listings on the book.
+_SUFFIX_EXCHANGE = {
+    "HK": "HK",
+    "L": "LN",
+    "AS": "NA",
+    "DE": "GR",
+    "PA": "FP",
+    "T": "JP",
+    "SS": "CG",
+    "SZ": "CS",
+    "NS": "IN",
+    "BO": "IB",
+    "TO": "CT",
+    "SW": "SE",
+    "AX": "AU",
+    "TW": "TT",
+    "KS": "KP",
+    "KQ": "KQ",
+    "MI": "IM",
+    "SR": "AB",
+    "MC": "SM",
+    "SI": "SP",
+    "ST": "SS",
+    "BR": "BB",
+    "SA": "BS",
+    "MX": "MM",
+    "CO": "DC",
+    "F": "GF",
+    "OL": "NO",
+    "VN": "VN",
+    "AE": "DH",
+    "BK": "TB",
+    "VI": "AV",
+    "HE": "FH",
+}
+
+
 def bloomberg_label(symbol: str) -> str:
     asset = classify(symbol)
-    if symbol.endswith(".HK"):
-        core = symbol[:-3].lstrip("0") or "0"
-        return f"{core} HK"
-    if symbol.endswith(".L"):
-        return f"{symbol[:-2]} LN"
-    if symbol.endswith(".AS"):
-        return f"{symbol[:-3]} NA"
-    if symbol.endswith(".DE"):
-        return f"{symbol[:-3]} GR"
-    if symbol.endswith(".PA"):
-        return f"{symbol[:-3]} FP"
-    if symbol.endswith(".T"):
-        return f"{symbol[:-2]} JP"
-    if symbol.startswith("^"):
-        return f"{symbol[1:]} Index"
+    if symbol in set(ASIA_INDEX_SYMBOLS) or symbol.startswith("^") or asset == "index":
+        core = symbol[1:] if symbol.startswith("^") else symbol
+        return f"{core} Index"
     if symbol.endswith("=X"):
         return f"{symbol[:-2]} Curncy"
     if symbol.endswith("=F"):
         return f"{symbol[:-2]} Comdty"
     if symbol.endswith("-USD"):
         return f"{symbol[:-4]} Curncy"
-    if asset == "index":
-        return f"{symbol} Index"
+    if asset in {"fx", "future", "crypto", "rate", "commodity"}:
+        return f"{symbol} {asset.upper()}"
+    if "." in symbol:
+        root, suffix = symbol.rsplit(".", 1)
+        code = _SUFFIX_EXCHANGE.get(suffix)
+        if code:
+            if suffix == "HK":
+                root = root.lstrip("0") or "0"
+            return f"{root} {code}"
     return f"{symbol} US"
 
 
