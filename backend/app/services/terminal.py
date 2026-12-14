@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import datetime, timezone
 
 from app.adapters.router import MarketRouter
-from app.adapters.yfinance_adapter import download_quote_page_market_cap, silence_yfinance
+from app.adapters.yfinance_adapter import download_quote_page_market_cap, silence_yfinance, yahoo_fast_market_cap
 from app.book import get_book
 from app.dashboard import build_dashboard, market_symbols
 from app.cache import TTLCache
@@ -42,7 +42,7 @@ from app.services.news import fetch_news
 from app.services.company import peer_rows, upcoming_events
 from app.services.describe import company_description
 from app.services.normalize import option_from_dict, profile_from_parts, statements_from_blocks
-from app.services.yahoo_public import attach_market_cap
+from app.services.yahoo_public import attach_market_cap, cap_cache_value, resolve_market_cap
 from app.symbols import WEI_SYMBOLS, bloomberg_label, equity_universe, normalize_symbol, search_catalog
 from app.util import iso
 
@@ -112,14 +112,25 @@ class Terminal:
             return self._with_cached_cap(fixture)
         return _missing(symbol)
 
+    def _cached_cap_record(self, symbol: str) -> dict | None:
+        hit = self.cache.get(f"mcap:{symbol}", allow_stale=True)
+        value = hit.value if hit else None
+        if isinstance(value, dict):
+            return value
+        if isinstance(value, (int, float)) and value > 0:
+            return {"source": "page", "cap": float(value)}
+        return None
+
     def _with_cached_cap(self, quote: Quote) -> Quote:
-        """Overlay a quote-page cap cached for hours. A missing cap stays missing."""
-        if quote.marketCap is not None:
+        """A quote-page cap replaces a fixture or info cap. An info cap only fills a blank."""
+        record = self._cached_cap_record(quote.symbol)
+        if not record:
             return quote
-        hit = self.cache.get(f"mcap:{quote.symbol}", allow_stale=True)
-        cap = hit.value if hit else None
+        cap = record.get("cap")
         if not isinstance(cap, (int, float)) or cap <= 0:
             return quote
+        if record.get("source") == "page":
+            return quote.model_copy(update={"marketCap": float(cap)})
         return attach_market_cap(quote, float(cap))
 
     def quote_section(self, symbols: list[str]) -> QuoteSection:
@@ -215,7 +226,14 @@ class Terminal:
                 continue
             if not loaded:
                 continue
-            self.cache.set(f"mcap:{symbol}", cap if cap else 0, ttl)
+            info_cap = None
+            if not cap:
+                try:
+                    info_cap = await asyncio.to_thread(yahoo_fast_market_cap, symbol)
+                except Exception as exc:
+                    log.info("fast market cap %s: %s", symbol, exc)
+            current = self._cached_cap_record(symbol)
+            self.cache.set(f"mcap:{symbol}", cap_cache_value(True, cap, info_cap, current), ttl)
             await asyncio.sleep(0.05)
 
     async def refresh_history(self, symbol: str, range_key: str) -> None:
@@ -294,10 +312,16 @@ class Terminal:
             public_summary=public_summary,
             public_source=public_source,
         )
-        if profile.marketCap:
-            self.cache.set(f"mcap:{symbol}", profile.marketCap, self.settings.cache_ttl_fundamentals)
-        if profile.marketCap and quote.marketCap is None:
-            self.cache.set(f"q:{symbol}", attach_market_cap(quote, profile.marketCap), self.settings.cache_ttl_quotes)
+        page_cap = info.get("pageMarketCap") if isinstance(info.get("pageMarketCap"), (int, float)) else None
+        page_loaded = "pageMarketCap" in info
+        chosen = resolve_market_cap(page_cap, None if page_cap else profile.marketCap)
+        if page_cap and chosen != profile.marketCap:
+            profile = profile.model_copy(update={"marketCap": chosen})
+        current = self._cached_cap_record(symbol)
+        updated = cap_cache_value(page_loaded, page_cap, None if page_cap else profile.marketCap, current)
+        if updated is not None:
+            self.cache.set(f"mcap:{symbol}", updated, self.settings.cache_ttl_fundamentals)
+        self.cache.set(f"q:{symbol}", self._with_cached_cap(quote), self.settings.cache_ttl_quotes)
         self.cache.set(f"p:{symbol}", ProfileSection(data=profile, meta=self._meta("live", "yfinance", iso())), self.settings.cache_ttl_fundamentals)
 
     def profile_section(self, symbol: str) -> ProfileSection:
