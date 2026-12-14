@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import datetime, timezone
 
 from app.adapters.router import MarketRouter
-from app.adapters.yfinance_adapter import silence_yfinance
+from app.adapters.yfinance_adapter import download_quote_page_market_cap, silence_yfinance
 from app.book import get_book
 from app.dashboard import build_dashboard, market_symbols
 from app.cache import TTLCache
@@ -42,6 +42,7 @@ from app.services.news import fetch_news
 from app.services.company import peer_rows, upcoming_events
 from app.services.describe import company_description
 from app.services.normalize import option_from_dict, profile_from_parts, statements_from_blocks
+from app.services.yahoo_public import attach_market_cap
 from app.symbols import WEI_SYMBOLS, bloomberg_label, equity_universe, normalize_symbol, search_catalog
 from app.util import iso
 
@@ -105,11 +106,21 @@ class Terminal:
     def best_quote(self, symbol: str) -> Quote:
         hit = self.cache.get(f"q:{symbol}", allow_stale=True)
         if hit:
-            return hit.value
+            return self._with_cached_cap(hit.value)
         fixture = self.book.quote(symbol)
         if fixture:
-            return fixture
+            return self._with_cached_cap(fixture)
         return _missing(symbol)
+
+    def _with_cached_cap(self, quote: Quote) -> Quote:
+        """Overlay a quote-page cap cached for hours. A missing cap stays missing."""
+        if quote.marketCap is not None:
+            return quote
+        hit = self.cache.get(f"mcap:{quote.symbol}", allow_stale=True)
+        cap = hit.value if hit else None
+        if not isinstance(cap, (int, float)) or cap <= 0:
+            return quote
+        return attach_market_cap(quote, float(cap))
 
     def quote_section(self, symbols: list[str]) -> QuoteSection:
         clean = _unique(symbols)
@@ -150,7 +161,7 @@ class Terminal:
         symbols = _unique(symbols)
         if not symbols:
             return
-        # Dashboard symbols first so the strip paints before the 485-name equity book finishes.
+        # Dashboard symbols first so the strip paints before the 478-name equity book finishes.
         priority = set(market_symbols())
         symbols = [symbol for symbol in symbols if symbol in priority] + [symbol for symbol in symbols if symbol not in priority]
         chunk_size = 40
@@ -179,7 +190,33 @@ class Terminal:
         if payload.get("volume") and payload.get("avgVolume30d") and not payload.get("volumeRatio"):
             payload["volumeRatio"] = payload["volume"] / payload["avgVolume30d"]
         payload["sample"] = False
-        return Quote(**payload)
+        return self._with_cached_cap(Quote(**payload))
+
+    async def refresh_market_caps(self, symbols: list[str]) -> None:
+        """Read quote-page caps off the quote path and keep them for hours.
+
+        The free instance must not wait on a page fetch for every name before
+        the tape paints. Caps that the page does not publish are remembered as
+        absent so the same pages are not fetched again until the cache expires.
+        """
+        if self.settings.disable_live:
+            return
+        ttl = float(self.settings.cache_ttl_fundamentals)
+        for symbol in _unique(symbols):
+            if self._stop.is_set():
+                return
+            cached = self.cache.get(f"mcap:{symbol}")
+            if cached and cached.fresh:
+                continue
+            try:
+                loaded, cap = await asyncio.to_thread(download_quote_page_market_cap, symbol)
+            except Exception as exc:
+                log.info("market cap %s: %s", symbol, exc)
+                continue
+            if not loaded:
+                continue
+            self.cache.set(f"mcap:{symbol}", cap if cap else 0, ttl)
+            await asyncio.sleep(0.05)
 
     async def refresh_history(self, symbol: str, range_key: str) -> None:
         if self.settings.disable_live:
@@ -257,8 +294,10 @@ class Terminal:
             public_summary=public_summary,
             public_source=public_source,
         )
+        if profile.marketCap:
+            self.cache.set(f"mcap:{symbol}", profile.marketCap, self.settings.cache_ttl_fundamentals)
         if profile.marketCap and quote.marketCap is None:
-            self.cache.set(f"q:{symbol}", quote.model_copy(update={"marketCap": profile.marketCap}), self.settings.cache_ttl_quotes)
+            self.cache.set(f"q:{symbol}", attach_market_cap(quote, profile.marketCap), self.settings.cache_ttl_quotes)
         self.cache.set(f"p:{symbol}", ProfileSection(data=profile, meta=self._meta("live", "yfinance", iso())), self.settings.cache_ttl_fundamentals)
 
     def profile_section(self, symbol: str) -> ProfileSection:
@@ -472,7 +511,7 @@ class Terminal:
             if quote is not None:
                 quotes[symbol] = quote
         fred_hit = self.cache.get("fred", allow_stale=True)
-        # Quote TTL is 20s, shorter than one pass over the 485-name equity book, so a
+        # Quote TTL is 20s, shorter than one pass over the 478-name equity book, so a
         # fresh live print is still the last close after the TTL flips. The
         # pill stays LIVE for those prints instead of flashing STALE.
         return build_dashboard(
@@ -513,6 +552,7 @@ class Terminal:
         self.hot.update(self.book.symbols_for_desk())
         self.hot.add(symbol)
         self._kick("quotes", lambda: self.refresh_quotes(list(self.hot)))
+        self._kick("caps", lambda: self.refresh_market_caps(list(self.hot)))
         self._kick("news", self.refresh_news)
         self._kick("macro", self.refresh_macro)
         return BootstrapResponse(
@@ -586,6 +626,7 @@ class Terminal:
         await asyncio.sleep(0.4)
         macro_task = asyncio.create_task(self.refresh_macro())
         await self.refresh_quotes(list(self.hot))
+        self._kick("caps", lambda: self.refresh_market_caps(list(self.hot)))
         with suppress(Exception):
             await macro_task
         await self.refresh_news()
@@ -599,6 +640,8 @@ class Terminal:
                 pass
             tick += 1
             await self.refresh_quotes(list(self.hot))
+            if tick % 12 == 0:
+                self._kick("caps", lambda: self.refresh_market_caps(list(self.hot)))
             if tick % 6 == 0:
                 await self.refresh_news()
             if tick % 40 == 0:

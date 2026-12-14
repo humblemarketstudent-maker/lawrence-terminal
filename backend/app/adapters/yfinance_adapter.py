@@ -13,7 +13,14 @@ import pandas as pd
 from app.bars import RANGE_TO_YF, last_session, scale_bar, scale_value
 from app.schemas import Quote
 from app.services.company import price_currency
-from app.services.yahoo_public import fill_missing, parse_quote_page, parse_timeseries_latest, peer_info_from_quote, quote_from_chart
+from app.services.yahoo_public import (
+    fill_missing,
+    market_cap_from_quote_page,
+    parse_quote_page,
+    parse_timeseries_latest,
+    peer_info_from_quote,
+    quote_from_chart,
+)
 from app.symbols import bloomberg_label, classify, currency_for, exchange_for, name_for
 from app.util import iso, num
 
@@ -454,12 +461,19 @@ def _timeseries_measures(symbol: str) -> dict:
         return {}
 
 
+def download_quote_page_market_cap(symbol: str) -> tuple[bool, float | None]:
+    """(page_loaded, cap). A loaded page with no cap is (True, None), not a guess."""
+    html = _quote_page(symbol)
+    if not html:
+        return False, None
+    return True, market_cap_from_quote_page(html, symbol)
+
+
 def _enrich_info(symbol: str, info: dict) -> dict:
     """Fill profile fields quoteSummary omitted. Existing values are kept."""
-    needed = ("longBusinessSummary", "sector", "industry", "forwardPE", "priceToBook")
-    if all(info.get(key) not in (None, "", []) for key in needed):
-        return info
-    info = fill_missing(info, parse_quote_page(_quote_page(symbol)))
+    needed = ("longBusinessSummary", "sector", "industry", "forwardPE", "priceToBook", "marketCap")
+    if any(info.get(key) in (None, "", []) for key in needed):
+        info = fill_missing(info, parse_quote_page(_quote_page(symbol), symbol))
     if info.get("forwardPE") in (None, "") or info.get("priceToBook") in (None, ""):
         info = fill_missing(info, _timeseries_measures(symbol))
     return info

@@ -121,7 +121,39 @@ def _raw_string(html: str, key: str) -> str | None:
     return text or None
 
 
-def parse_quote_page(html: str | None) -> dict:
+def market_cap_from_quote_page(html: str | None, symbol: str) -> float | None:
+    """Market cap embedded on the public quote page for this symbol.
+
+    The page also embeds peers. Their caps are ignored. London prices are in
+    pence, but the embedded marketCap is pounds, so the raw figure is kept.
+    A page with no cap of its own returns None.
+    """
+    if not html or not symbol:
+        return None
+    matches = list(re.finditer(rf'marketCap\\":\{{\\"raw\\":({_NUMBER})', html))
+    if not matches:
+        matches = list(re.finditer(rf'"marketCap":\{{"raw":({_NUMBER})', html))
+    owners = re.compile(r'(?:\\"symbol\\":\\"|\"symbol\":\")([^\"\\]+)')
+    for match in matches:
+        window = html[max(0, match.start() - 8000) : match.start()]
+        found = owners.findall(window)
+        if found and found[-1] != symbol:
+            continue
+        value = num(match.group(1))
+        if value is None or value <= 0:
+            continue
+        return value
+    return None
+
+
+def attach_market_cap(quote: Quote, cap: float | None) -> Quote:
+    """Copy a parsed cap onto a quote that does not already have one."""
+    if quote.marketCap is not None or cap is None or cap <= 0:
+        return quote
+    return quote.model_copy(update={"marketCap": cap})
+
+
+def parse_quote_page(html: str | None, symbol: str | None = None) -> dict:
     """Sector, description, and valuation fields embedded in the public quote page."""
     if not html:
         return {}
@@ -136,6 +168,7 @@ def parse_quote_page(html: str | None) -> dict:
         "longName": _raw_string(html, "longName"),
         "shortName": _raw_string(html, "shortName"),
         "currency": _raw_string(html, "currency"),
+        "marketCap": market_cap_from_quote_page(html, symbol) if symbol else None,
     }
     return {key: value for key, value in fields.items() if value not in (None, "")}
 

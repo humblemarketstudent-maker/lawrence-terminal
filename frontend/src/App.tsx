@@ -7,7 +7,8 @@ import { MarketPanel } from "./components/MarketPanel.tsx";
 import { NewsDrawer } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
 import { TerminalProvider, useTerminal } from "./context/TerminalContext.tsx";
-import { formatPrice } from "./lib/format.ts";
+import { formatPrice, relativeTime, stamp } from "./lib/format.ts";
+import { marketState } from "./lib/session.ts";
 
 function StatusBar() {
   const { layout, setLayout, linked, setLinked, quoteMeta, newsMeta, providers, banner, loading, symbol, func, activeQuote } = useTerminal();
@@ -16,6 +17,13 @@ function StatusBar() {
       <span className="text-amber">{symbol}</span>
       <span>&lt;{func}&gt;</span>
       <span>{activeQuote ? formatPrice(activeQuote.price, activeQuote.assetClass) : "—"}</span>
+      <span data-testid="quote-state" title={activeQuote?.asOf ? stamp(activeQuote.asOf) : ""}>
+        {activeQuote?.status === "unavailable"
+          ? "UNAVAILABLE"
+          : activeQuote
+            ? `${marketState(symbol, activeQuote.exchange)} · ${activeQuote.asOf ? relativeTime(activeQuote.asOf) : "—"}`
+            : "—"}
+      </span>
       <span className="hidden md:inline">MKT {providers?.market ?? "yfinance"}</span>
       <span className="hidden md:inline">QUOTES {quoteMeta?.source ?? (loading ? "LOAD" : "—")}</span>
       <span className="hidden lg:inline">NEWS {newsMeta?.source ?? "—"}</span>

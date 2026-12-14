@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTerminal, type WatchSortKey } from "../context/TerminalContext.tsx";
-import { formatCompact, formatMove, formatPrice, toneClass } from "../lib/format.ts";
+import { api } from "../lib/api.ts";
+import { CAP_FX_PAIRS, usdMarketCap } from "../lib/cap.ts";
+import { downloadCsv } from "../lib/csv.ts";
+import { formatCompact, formatMove, formatPct, formatPrice, toneClass } from "../lib/format.ts";
 import { deskLabel } from "../lib/label.ts";
 import type { Quote } from "../types.ts";
 import { PanelFrame, RangeTrack, Sparkline, useFlash } from "./bits.tsx";
@@ -46,6 +49,7 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
             <span className={`ml-1.5 text-[10px] ${tone}`}>
               {move.net} {move.pct}
             </span>
+            {compact ? <span className="ml-1.5 text-[10px] text-dim">CAP {capLabel(quote)}</span> : null}
           </span>
           <Sparkline values={quote?.sparkline ?? []} up={up} />
         </button>
@@ -62,6 +66,7 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
             <RangeTrack label="52" low={quote?.week52Low ?? null} high={quote?.week52High ?? null} price={quote?.price ?? null} />
           </div>
           <div className="text-right text-[10px] text-muted">
+            <div>CAP {capLabel(quote)}</div>
             <div>VOL {formatCompact(quote?.volume ?? null, 1)}</div>
             <div className={quote?.volumeRatio && quote.volumeRatio > 1.5 ? "text-amber" : ""}>
               {quote?.volumeRatio ? `${quote.volumeRatio.toFixed(2)}x 30d` : "—"}
@@ -82,12 +87,14 @@ function SortHeader({
   active,
   dir,
   onSort,
+  title,
 }: {
   label: string;
   sortId: WatchSortKey;
   active: WatchSortKey;
   dir: "asc" | "desc";
   onSort: (key: WatchSortKey) => void;
+  title?: string;
 }) {
   const on = active === sortId;
   return (
@@ -96,6 +103,7 @@ function SortHeader({
       onClick={() => onSort(sortId)}
       className={on ? "text-amber" : "text-dim hover:text-foreground"}
       aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      title={title}
     >
       {label}
       {on ? <span className="ml-0.5">{dir === "asc" ? "▲" : "▼"}</span> : null}
@@ -103,17 +111,42 @@ function SortHeader({
   );
 }
 
-function sortValue(symbol: string, key: WatchSortKey, quotes: Record<string, Quote>): number | string | null {
+function sortValue(symbol: string, key: WatchSortKey, quotes: Record<string, Quote>, fx: Record<string, number>): number | string | null {
   const quote = quotes[symbol];
   if (key === "label") return (quote?.label ?? deskLabel(symbol)).toLowerCase();
   if (key === "last") return quote?.price ?? null;
   if (key === "change") return quote?.changePct ?? null;
   if (key === "volume") return quote?.volume ?? null;
+  if (key === "cap") return usdMarketCap(quote, fx);
   return null;
+}
+
+function capLabel(quote: Quote | undefined): string {
+  if (!quote || quote.marketCap == null) return "—";
+  const figure = formatCompact(quote.marketCap, 1);
+  const currency = quote.currency?.trim();
+  return currency && currency.toUpperCase() !== "USD" ? `${figure} ${currency}` : figure;
 }
 
 export function Watchlist() {
   const { watchlist, addTicker, quoteMeta, quotes, symbol: active, selectTicker, density, setDensity, sortKey, sortDir, setSort } = useTerminal();
+  const [fx, setFx] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancel = false;
+    api.quotes(CAP_FX_PAIRS).then((section) => {
+      if (cancel) return;
+      const rates: Record<string, number> = {};
+      for (const quote of section.data) {
+        if (quote.price != null && quote.price > 0) rates[quote.symbol] = quote.price;
+      }
+      setFx(rates);
+    }).catch(() => {
+      if (!cancel) setFx({});
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState<{ key: string; index: number } | null>(null);
@@ -132,8 +165,8 @@ export function Watchlist() {
     if (sortKey === "book") return filtered;
     const direction = sortDir === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
-      const left = sortValue(a, sortKey, quotes);
-      const right = sortValue(b, sortKey, quotes);
+      const left = sortValue(a, sortKey, quotes, fx);
+      const right = sortValue(b, sortKey, quotes, fx);
       if (left == null && right == null) return watchlist.indexOf(a) - watchlist.indexOf(b);
       if (left == null) return 1;
       if (right == null) return -1;
@@ -144,8 +177,47 @@ export function Watchlist() {
       const compared = (Number(left) - Number(right)) * direction;
       return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
     });
-  }, [query, quotes, sortDir, sortKey, watchlist]);
+  }, [fx, query, quotes, sortDir, sortKey, watchlist]);
   const countLabel = filtering ? `${visible.length} of ${watchlist.length}` : String(watchlist.length);
+  const breadth = useMemo(() => {
+    let advancers = 0;
+    let decliners = 0;
+    let unchanged = 0;
+    let sum = 0;
+    let quoted = 0;
+    for (const symbol of watchlist) {
+      const quote = quotes[symbol];
+      if (!quote || quote.status !== "ok" || quote.changePct == null) continue;
+      if (quote.assetClass === "index" || symbol.startsWith("^")) continue;
+      quoted += 1;
+      sum += quote.changePct;
+      if (quote.changePct > 0) advancers += 1;
+      else if (quote.changePct < 0) decliners += 1;
+      else unchanged += 1;
+    }
+    return { advancers, decliners, unchanged, quoted, average: quoted ? sum / quoted : null };
+  }, [quotes, watchlist]);
+  function exportCsv() {
+    const day = new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `apex-watchlist-${day}.csv`,
+      ["Symbol", "Name", "Currency", "Last", "Change", "ChangePct", "Volume", "MarketCap", "AsOf"],
+      visible.map((symbol) => {
+        const quote = quotes[symbol];
+        return [
+          symbol,
+          quote?.name ?? "",
+          quote?.currency ?? "",
+          quote?.price ?? null,
+          quote?.change ?? null,
+          quote?.changePct ?? null,
+          quote?.volume ?? null,
+          quote?.marketCap ?? null,
+          quote?.asOf ?? "",
+        ];
+      }),
+    );
+  }
   const cursorKey = `${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
   const fallback = query.trim() ? 0 : Math.max(visible.indexOf(active), 0);
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
@@ -218,7 +290,17 @@ export function Watchlist() {
             <button type="button" className={density === "full" ? "px-1 text-amber" : "px-1 text-dim"} onClick={() => setDensity("full")}>
               Full
             </button>
+            <button type="button" className="px-1 text-dim hover:text-amber" onClick={exportCsv} aria-label="Export watchlist CSV">
+              CSV
+            </button>
           </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-0.5 text-[10px]" data-testid="watchlist-breadth">
+          <span className="text-up">ADV {breadth.quoted ? breadth.advancers : "—"}</span>
+          <span className="text-down">DEC {breadth.quoted ? breadth.decliners : "—"}</span>
+          <span className="text-muted">UNC {breadth.quoted ? breadth.unchanged : "—"}</span>
+          <span className="text-dim">AVG {breadth.average == null ? "—" : formatPct(breadth.average, 2)}</span>
+          <span className="ml-auto text-dim">{breadth.quoted ? `${breadth.quoted} quoted` : "—"}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-0.5 text-[9px] uppercase tracking-wide" data-testid="watchlist-sort">
           <SortHeader label="Ticker" sortId="label" active={sortKey} dir={sortDir} onSort={setSort} />
@@ -226,6 +308,7 @@ export function Watchlist() {
             <SortHeader label="Last" sortId="last" active={sortKey} dir={sortDir} onSort={setSort} />
             <SortHeader label="Chg%" sortId="change" active={sortKey} dir={sortDir} onSort={setSort} />
             {density === "full" || sortKey === "volume" ? <SortHeader label="Vol" sortId="volume" active={sortKey} dir={sortDir} onSort={setSort} /> : null}
+            <SortHeader label="Cap" sortId="cap" active={sortKey} dir={sortDir} onSort={setSort} title="Sort by USD market cap. The figure is the quote-currency market cap." />
           </span>
           <button
             type="button"
