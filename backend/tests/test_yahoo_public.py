@@ -67,6 +67,22 @@ def test_quote_page_reads_the_embedded_fundamentals():
     assert fields["longBusinessSummary"].startswith("Apple Inc.")
 
 
+def test_quote_page_uses_the_headline_cap_not_a_half_size_or_peer_figure():
+    # LICI.NS. The header says 5.212T. A related raw figure of half that size must not win.
+    html = (
+        '<fin-streamer data-value="5.212T" data-field="marketCap"></fin-streamer>'
+        r'\"marketCap\":{\"raw\":2605899055104,\"fmt\":\"2.606T\"},'
+        r'\"bid\":{\"raw\":412},\"ask\":{\"raw\":412.2},\"marketCap\":{\"raw\":5211798110208,\"fmt\":\"5.212T\"}'
+    )
+    assert market_cap_from_quote_page(html, "LICI.NS") == 5211798110208
+    blank = (
+        '<fin-streamer data-value="--" data-field="marketCap"></fin-streamer>'
+        r'\"symbol\":\"META\",\"marketCap\":{\"raw\":1757006921728,\"fmt\":\"1.757T\"}'
+    )
+    assert market_cap_from_quote_page(blank, "600519.SS") is None
+    assert market_cap_from_quote_page(blank, "RELIANCE.NS") is None
+
+
 def test_quote_page_reads_market_cap_for_the_symbol_and_leaves_london_in_pounds():
     apple = (
         r'\"symbol\":\"AAPL\",\"quoteType\":\"EQUITY\",'
