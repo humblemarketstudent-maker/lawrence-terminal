@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTerminal, type WatchSortKey } from "../context/TerminalContext.tsx";
 import { api } from "../lib/api.ts";
+import { countsTowardBreadth } from "../lib/breadth.ts";
 import { CAP_FX_PAIRS, usdMarketCap } from "../lib/cap.ts";
 import { downloadCsv } from "../lib/csv.ts";
 import { formatCompact, formatMove, formatPct, formatPrice, toneClass } from "../lib/format.ts";
@@ -188,7 +189,7 @@ export function Watchlist() {
     for (const symbol of watchlist) {
       const quote = quotes[symbol];
       if (!quote || quote.status !== "ok" || quote.changePct == null) continue;
-      if (quote.assetClass === "index" || symbol.startsWith("^")) continue;
+      if (!countsTowardBreadth(symbol, quote.assetClass)) continue;
       quoted += 1;
       sum += quote.changePct;
       if (quote.changePct > 0) advancers += 1;

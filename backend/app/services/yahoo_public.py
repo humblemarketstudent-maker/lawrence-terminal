@@ -79,7 +79,8 @@ def quote_from_chart(symbol: str, result: dict | None, *, futures_only: bool = F
     previous, change = session_change(price, closes, num(meta.get("fulldayChange")))
     change_pct = change / previous * 100.0 if change is not None and previous else None
     name = meta.get("shortName") or meta.get("longName") or symbol
-    currency = meta.get("currency") if isinstance(meta.get("currency"), str) else currency_for(symbol)
+    hinted = meta.get("currency") if isinstance(meta.get("currency"), str) else None
+    currency = currency_for(symbol, hinted)
     exchange = meta.get("exchangeName") if isinstance(meta.get("exchangeName"), str) else exchange_for(symbol)
     volume = num(meta.get("regularMarketVolume"))
     asset = "future" if instrument == "FUTURE" else classify(symbol)
@@ -121,28 +122,82 @@ def _raw_string(html: str, key: str) -> str | None:
     return text or None
 
 
-def market_cap_from_quote_page(html: str | None, symbol: str) -> float | None:
-    """Market cap embedded on the public quote page for this symbol.
+_CAP_SCALE = {"T": 1e12, "B": 1e9, "M": 1e6, "K": 1e3}
+_OWNERS = re.compile(r'(?:\\"symbol\\":\\"|\"symbol\":\")([^\"\\]+)')
 
-    The page also embeds peers. Their caps are ignored. London prices are in
-    pence, but the embedded marketCap is pounds, so the raw figure is kept.
-    A page with no cap of its own returns None.
+
+def _headline_market_cap(html: str) -> str | None:
+    """The Market Cap figure in the quote header. '--' means the page has none."""
+    match = re.search(r'data-value="([^"]*)"[^>]*data-field="marketCap"', html)
+    if not match:
+        match = re.search(r'data-field="marketCap"[^>]*data-value="([^"]*)"', html)
+    if not match:
+        return None
+    label = match.group(1).strip()
+    if not label or label in {"--", "—", "-"}:
+        return ""
+    return label
+
+
+def _label_matches(raw: float, label: str) -> bool:
+    parsed = re.fullmatch(r"([0-9]*\.?[0-9]+)\s*([TBMK])", label.replace(",", ""), re.IGNORECASE)
+    if not parsed:
+        return False
+    target = float(parsed.group(1)) * _CAP_SCALE[parsed.group(2).upper()]
+    if target <= 0:
+        return False
+    return abs(raw - target) / target < 0.006
+
+
+def _cap_owner(html: str, start: int) -> str | None:
+    window = html[max(0, start - 2500) : start]
+    found = _OWNERS.findall(window)
+    return found[-1] if found else None
+
+
+def _page_caps(html: str) -> list[re.Match[str]]:
+    matches = list(re.finditer(rf'marketCap\\":\{{\\"raw\\":({_NUMBER})', html))
+    if matches:
+        return matches
+    return list(re.finditer(rf'"marketCap":\{{"raw":({_NUMBER})', html))
+
+
+def market_cap_from_quote_page(html: str | None, symbol: str) -> float | None:
+    """Headline market cap for this symbol on the public quote page.
+
+    Peers are ignored. A header that shows '--' has no cap, even if a peer
+    row later on the page has one. London prices are in pence, but this raw
+    figure is pounds and is not divided by 100.
     """
     if not html or not symbol:
         return None
-    matches = list(re.finditer(rf'marketCap\\":\{{\\"raw\\":({_NUMBER})', html))
-    if not matches:
-        matches = list(re.finditer(rf'"marketCap":\{{"raw":({_NUMBER})', html))
-    owners = re.compile(r'(?:\\"symbol\\":\\"|\"symbol\":\")([^\"\\]+)')
+    matches = _page_caps(html)
+    headline = _headline_market_cap(html)
+    if headline == "":
+        for match in matches:
+            if _cap_owner(html, match.start()) != symbol:
+                continue
+            value = num(match.group(1))
+            if value is not None and value > 0:
+                return value
+        return None
+    if headline:
+        for match in matches:
+            value = num(match.group(1))
+            if value is None or value <= 0 or not _label_matches(value, headline):
+                continue
+            owner = _cap_owner(html, match.start())
+            if owner and owner != symbol:
+                continue
+            return value
+        return None
     for match in matches:
-        window = html[max(0, match.start() - 8000) : match.start()]
-        found = owners.findall(window)
-        if found and found[-1] != symbol:
+        owner = _cap_owner(html, match.start())
+        if owner and owner != symbol:
             continue
         value = num(match.group(1))
-        if value is None or value <= 0:
-            continue
-        return value
+        if value is not None and value > 0:
+            return value
     return None
 
 

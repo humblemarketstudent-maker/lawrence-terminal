@@ -279,23 +279,63 @@ def classify(symbol: str, quote_type: str | None = None) -> str:
     return "equity"
 
 
+# Chart meta uses these for prices quoted in minor units. The trading currency is the major.
+_MINOR_CURRENCY = {"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
+
+# Exchange suffix -> trading currency. Used when chart meta does not name one.
+_SUFFIX_CURRENCY = {
+    "HK": "HKD",
+    "T": "JPY",
+    "L": "GBP",
+    "DE": "EUR",
+    "PA": "EUR",
+    "AS": "EUR",
+    "BR": "EUR",
+    "MI": "EUR",
+    "MC": "EUR",
+    "HE": "EUR",
+    "VI": "EUR",
+    "F": "EUR",
+    "SS": "CNY",
+    "SZ": "CNY",
+    "NS": "INR",
+    "BO": "INR",
+    "TO": "CAD",
+    "SW": "CHF",
+    "AX": "AUD",
+    "TW": "TWD",
+    "KS": "KRW",
+    "KQ": "KRW",
+    "SR": "SAR",
+    "SI": "SGD",
+    "ST": "SEK",
+    "CO": "DKK",
+    "OL": "NOK",
+    "SA": "BRL",
+    "MX": "MXN",
+    "AE": "AED",
+    "BK": "THB",
+    "VN": "VND",
+    "PS": "PHP",
+}
+
+
 def currency_for(symbol: str, hinted: str | None = None) -> str:
+    """Trading currency. Catalog, then chart meta, then the exchange suffix.
+
+    `GBp` from a London chart is pence, not a second currency. The quote is GBP.
+    """
     if symbol in RATE_SYMBOLS:
         return "USD"
     row = catalog_row(symbol)
     if row:
         return row["currency"]
+    if hinted in _MINOR_CURRENCY:
+        hinted = _MINOR_CURRENCY[hinted]
     if hinted and hinted not in {"", "None"}:
         return hinted
-    if symbol.endswith(".HK"):
-        return "HKD"
-    if symbol.endswith(".T"):
-        return "JPY"
-    if symbol.endswith(".L"):
-        return "GBP"
-    if symbol.endswith((".DE", ".PA", ".AS")):
-        return "EUR"
-    return "USD"
+    suffix = symbol.rsplit(".", 1)[-1] if "." in symbol else ""
+    return _SUFFIX_CURRENCY.get(suffix, "USD")
 
 
 def name_for(symbol: str, hinted: str | None = None) -> str:
