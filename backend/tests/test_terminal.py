@@ -80,7 +80,7 @@ def test_bootstrap_paints_the_desk():
         assert response.status_code == 200
         body = response.json()
         symbols = [quote["symbol"] for quote in body["quotes"]["data"]]
-        for required in ["AAPL", "MSFT", "NVDA", "0700.HK", "9988.HK", "2330.TW", "^HSI", "^N225", "^NSEI", "RELIANCE.NS"]:
+        for required in ["AAPL", "MSFT", "NVDA", "0700.HK", "9988.HK", "2330.TW", "^HSI", "^N225", "^NSEI", "TCS.BO"]:
             assert required in symbols
         profile = body["bundle"]["profile"]["data"]
         assert profile["symbol"] == "AAPL"

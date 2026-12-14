@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useTerminal } from "../context/TerminalContext.tsx";
 import { api } from "../lib/api.ts";
 import { parseCommand } from "../lib/command.ts";
+import { hktClock } from "../lib/session.ts";
 import { buildSuggestions } from "../lib/suggest.ts";
 import type { SearchHit } from "../types.ts";
+import { Button } from "./ui/button.tsx";
 
 const EMPTY_HITS: SearchHit[] = [];
-import { Button } from "./ui/button.tsx";
 
 function sessionOpen(timeZone: string, start: number, end: number, now: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -94,7 +95,7 @@ export function CommandBar() {
   }
 
   const utc = now.toISOString().slice(11, 19);
-  const local = now.toLocaleTimeString(undefined, { hour12: false });
+  const hkt = hktClock(now);
 
   return (
     <header className="relative z-30 shrink-0 border-b border-border bg-background">
@@ -185,9 +186,9 @@ export function CommandBar() {
               {label}
             </span>
           ))}
-          <div className="text-right leading-tight">
-            <div className="text-[11px] text-foreground">{utc} UTC</div>
-            <div className="text-[10px] text-dim">{local}</div>
+          <div className="text-right leading-tight" data-testid="clock-hkt">
+            <div className="text-[11px] text-foreground">{hkt} HKT</div>
+            <div className="text-[10px] text-dim">{utc} UTC</div>
           </div>
         </div>
         <button

@@ -1,7 +1,7 @@
 import { useTerminal } from "../context/TerminalContext.tsx";
-import { formatCompact, formatMultiple, formatPct, formatPrice, toneClass, toneOf } from "../lib/format.ts";
+import { formatCompact, formatMultiple, formatPct, formatPrice, rangePosition, toneClass, toneOf } from "../lib/format.ts";
 import type { CompanyProfile, PeerRow } from "../types.ts";
-import { EmptyNote, PanelFrame, SourcePill } from "./bits.tsx";
+import { EmptyNote, PanelFrame, RangeTrack, SourcePill } from "./bits.tsx";
 
 function Field({ label, value, title, tone }: { label: string; value: string; title?: string; tone?: "up" | "down" | "flat" }) {
   return (
@@ -99,6 +99,9 @@ export function TearSheet() {
   const high = analyst?.targetHigh;
   const span = low != null && high != null && high !== low ? high - low : null;
   const turnover = turnoverValue(profile);
+  const weekLow = profile.week52Low ?? liveQuote?.week52Low ?? activeQuote?.week52Low ?? null;
+  const weekHigh = profile.week52High ?? liveQuote?.week52High ?? activeQuote?.week52High ?? null;
+  const weekPos = rangePosition(price, weekLow, weekHigh);
   const events = profile.eventsStatus === "ok"
     ? profile.events.map((event) => [event.label, event.date, event.detail].filter(Boolean).join(" ")).join(" · ")
     : profile.eventsStatus === "unavailable"
@@ -134,6 +137,16 @@ export function TearSheet() {
               }
               title={(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio) != null ? `${(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio)?.toFixed(2)}x vs 30d` : undefined}
             />
+          </div>
+          <div className="border border-border px-2 py-1.5" data-testid="range-52w">
+            <div className="mb-1 flex items-baseline justify-between text-[9px] uppercase tracking-wide text-dim">
+              <span>52-week range</span>
+              <span>{weekPos == null ? "—" : `${Math.round(weekPos * 100)}%`}</span>
+            </div>
+            <RangeTrack label="52" low={weekLow} high={weekHigh} price={price} />
+            <div className="mt-1 text-[10px] text-muted">
+              {weekLow == null || weekHigh == null ? "—" : `${formatPrice(weekLow, profile.assetClass)} – ${formatPrice(weekHigh, profile.assetClass)}`}
+            </div>
           </div>
           <div className="border border-border px-2 py-1.5 text-[12px]" title={profile.eventsReason ?? ""}>
             <div className="text-[9px] uppercase tracking-wide text-dim">Upcoming events</div>
