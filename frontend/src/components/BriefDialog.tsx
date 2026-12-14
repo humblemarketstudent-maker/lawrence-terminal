@@ -51,7 +51,7 @@ export function HelpDialog() {
     ["Esc", "Close the reader, brief, or help"],
     ["?", "Show this card"],
     ["Find", "Watchlist Find: type a ticker or name, arrows move, Enter opens, Esc clears"],
-    ["Sort", "Watchlist headers sort ticker, last, change, volume, and market cap. Book restores cap order."],
+    ["Sort", "Watchlist headers sort ticker, last, change, volume, and market cap. Cap sorts in USD. The printed cap is in the quote currency. Book restores list order."],
     ["CSV", "Watchlist CSV exports the rows on screen, including a filtered Find."],
     ["Breadth", "ADV, DEC, UNC, and average percent change cover quoted equities in the book."],
     ["Recents", "Symbols you opened. Click one to reopen it in the current function."],
