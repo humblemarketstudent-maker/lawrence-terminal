@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from app.services.yahoo_public import parse_quote_page, parse_timeseries_latest, quote_from_chart, session_change
+from app.schemas import Quote
+from app.services.yahoo_public import (
+    attach_market_cap,
+    market_cap_from_quote_page,
+    parse_quote_page,
+    parse_timeseries_latest,
+    quote_from_chart,
+    session_change,
+)
 
 
 def test_session_change_uses_the_prior_bar_when_it_matches_the_full_day_change():
@@ -57,6 +65,71 @@ def test_quote_page_reads_the_embedded_fundamentals():
     assert fields["sector"] == "Technology"
     assert fields["industry"] == "Consumer Electronics"
     assert fields["longBusinessSummary"].startswith("Apple Inc.")
+
+
+def test_quote_page_reads_market_cap_for_the_symbol_and_leaves_london_in_pounds():
+    apple = (
+        r'\"symbol\":\"AAPL\",\"quoteType\":\"EQUITY\",'
+        r'\"askSize\":{\"raw\":0},\"marketCap\":{\"raw\":4921323159552,\"fmt\":\"4.921T\"}'
+    )
+    assert market_cap_from_quote_page(apple, "AAPL") == 4921323159552
+    assert parse_quote_page(apple, "AAPL")["marketCap"] == 4921323159552
+    # The stats block has no symbol beside it. The raw figure is pounds, not pence.
+    hsbc = r'\"bid\":{\"raw\":1218.2},\"ask\":{\"raw\":1218.4},\"marketCap\":{\"raw\":207995158528,\"fmt\":\"208B\"}'
+    assert market_cap_from_quote_page(hsbc, "HSBA.L") == 207995158528
+    peer = (
+        r'\"symbol\":\"META\",\"exchangeTimezoneName\":\"America/New_York\",'
+        r'\"marketCap\":{\"raw\":1757006921728,\"fmt\":\"1.757T\"}'
+    )
+    assert market_cap_from_quote_page(peer, "600519.SS") is None
+    assert "marketCap" not in parse_quote_page(peer, "600519.SS")
+
+
+def test_cached_page_cap_is_attached_to_a_live_quote_that_omitted_it():
+    from app.services.terminal import Terminal
+
+    desk = Terminal()
+    blank = Quote(
+        symbol="AAPL",
+        name="Apple",
+        label="AAPL US",
+        assetClass="equity",
+        currency="USD",
+        exchange="NMS",
+        price=338.0,
+        status="ok",
+        sample=False,
+        asOf="2026-12-14T00:00:00+00:00",
+    )
+    desk.cache.set("q:AAPL", blank, 60)
+    desk.cache.set("mcap:AAPL", 4921323159552, 21600)
+    assert desk.best_quote("AAPL").marketCap == 4921323159552
+    desk.cache.set("mcap:HSBA.L", 0, 21600)
+    london = blank.model_copy(update={"symbol": "HSBA.L", "currency": "GBP", "marketCap": None})
+    desk.cache.set("q:HSBA.L", london, 60)
+    assert desk.best_quote("HSBA.L").marketCap is None
+
+
+def test_attach_market_cap_fills_a_blank_quote_and_does_not_invent_one():
+    quote = Quote(
+        symbol="AAPL",
+        name="Apple",
+        label="AAPL US",
+        assetClass="equity",
+        currency="USD",
+        exchange="NMS",
+        price=338.0,
+        status="ok",
+        sample=False,
+        asOf="2026-12-14T00:00:00+00:00",
+    )
+    filled = attach_market_cap(quote, 4921323159552)
+    assert filled.marketCap == 4921323159552
+    assert filled.price == 338.0
+    assert attach_market_cap(filled, 1).marketCap == 4921323159552
+    assert attach_market_cap(quote, None).marketCap is None
+    london = quote.model_copy(update={"symbol": "HSBA.L", "currency": "GBP"})
+    assert attach_market_cap(london, 207995158528).marketCap == 207995158528
 
 
 def test_timeseries_keeps_the_latest_forward_pe_and_book_value():

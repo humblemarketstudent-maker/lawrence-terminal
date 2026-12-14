@@ -45,7 +45,8 @@ export function usdMarketCap(
 ): number | null {
   if (!quote || quote.marketCap == null || !Number.isFinite(quote.marketCap)) return null;
   const raw = quote.currency?.trim() ?? "";
-  // GBp/GBX label the price in pence. Yahoo's marketCap for those names is already in pounds.
+  // Chart meta labels London prices GBp (pence). The quote-page marketCap is pounds,
+  // and the live quote currency is GBP. Neither figure is divided by 100.
   const major = raw ? (AS_MAJOR[raw.toUpperCase()] ?? raw.toUpperCase()) : quote.symbol.includes(".") ? "" : "USD";
   if (!major) return null;
   if (major === "USD") return quote.marketCap;
