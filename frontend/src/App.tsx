@@ -37,7 +37,7 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · F2-F9 functions · CMD CB COT below · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F9 functions · CB COT below · 1-4 layout · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );

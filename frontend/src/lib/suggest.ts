@@ -49,7 +49,7 @@ export function buildSuggestions(
 ): SuggestionList {
   const raw = value.trim();
   if (!raw) {
-    const examples = [...EXAMPLES.slice(0, 5), "<CMD>", "<CB>", "<COT>", "<ECO>"];
+    const examples = [...EXAMPLES.slice(0, 5), "<CB>", "<COT>", "<ECO>"];
     return {
       matched: false,
       items: examples.map((example) => {

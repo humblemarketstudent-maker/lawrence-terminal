@@ -219,7 +219,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const [prefs] = useState(loadPrefs);
   const [symbol, setSymbol] = useState(prefs.symbol);
   const [func, setFuncState] = useState<FuncCode>(prefs.func);
-  const [marketView, setMarketViewState] = useState<MarketCode>("CMD");
+  const [marketView, setMarketViewState] = useState<MarketCode>("CB");
   const [layout, setLayoutState] = useState<LayoutMode>(prefs.layout);
   const [linked, setLinkedState] = useState(prefs.linked);
   const [timeframe, setTimeframeState] = useState(prefs.timeframe);
@@ -433,7 +433,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         void openBrief();
         return null;
       }
-      if (parsed.func === "CMD" || parsed.func === "CB" || parsed.func === "COT") {
+      if (parsed.func === "CB" || parsed.func === "COT") {
         setMarketViewState(parsed.func);
         return null;
       }

@@ -2,7 +2,7 @@ import type { FuncCode, MarketCode } from "../types.ts";
 
 export const TICKER_FUNCS = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR"] as const;
 export const GLOBAL_FUNCS = ["ECO", "BRIEF"] as const;
-export const MARKET_FUNCS = ["CMD", "CB", "COT"] as const;
+export const MARKET_FUNCS = ["CB", "COT"] as const;
 export const ALL_FUNCS = [...TICKER_FUNCS, ...GLOBAL_FUNCS, ...MARKET_FUNCS] as const;
 
 export interface ParsedCommand {
@@ -32,7 +32,7 @@ export function parseCommand(input: string): ParsedCommand | { error: string } {
     return { func: "DES", symbol: rest };
   }
   if (!(ALL_FUNCS as readonly string[]).includes(func)) {
-    return { error: "Unknown function. Use DES, GP, FA, N, DVD, EE, ANR, ECO, BRIEF, CMD, CB, or COT." };
+    return { error: "Unknown function. Use DES, GP, FA, N, DVD, EE, ANR, ECO, BRIEF, CB, or COT." };
   }
   if ((MARKET_FUNCS as readonly string[]).includes(func)) {
     return { func: func as MarketCode, symbol: null };
@@ -59,7 +59,6 @@ export const EXAMPLES = [
   "MSFT US <FA>",
   "<ECO>",
   "<BRIEF>",
-  "<CMD>",
   "<CB>",
   "<COT>",
 ];
@@ -74,7 +73,6 @@ export const FUNC_HINT: Record<string, string> = {
   ANR: "Analyst recommendations",
   ECO: "Economic calendar",
   BRIEF: "Morning note",
-  CMD: "Commodity futures",
   CB: "Central bank policy",
   COT: "CFTC positioning",
 };
