@@ -511,7 +511,7 @@ export interface CotBoard {
 }
 
 export type FuncCode = "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO";
-export type MarketCode = "CMD" | "CB" | "COT";
+export type MarketCode = "CB" | "COT";
 export type LayoutMode = 1 | 2 | 3 | 4;
 export type NewsSource = "ALL" | "REUTERS" | "BLOOMBERG" | "WSJ" | "YAHOO";
 export type NewsAsset = "ALL" | "Equities" | "Macro/Rates" | "Asia/EM" | "Tech" | "Energy";

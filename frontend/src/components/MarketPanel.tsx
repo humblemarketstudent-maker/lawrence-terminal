@@ -1,35 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTerminal } from "../context/TerminalContext.tsx";
 import { api } from "../lib/api.ts";
-import { formatCompact, toneClass, toneOf } from "../lib/format.ts";
-import type { CentralBankBoard, CommodityBoard, CotBoard, MarketCode, Meta } from "../types.ts";
+import { toneClass, toneOf } from "../lib/format.ts";
+import type { CentralBankBoard, CotBoard, MarketCode, Meta } from "../types.ts";
 import { SourcePill } from "./bits.tsx";
 
 const TABS: Array<{ code: MarketCode; hint: string }> = [
-  { code: "CMD", hint: "Commodity futures" },
   { code: "CB", hint: "Central banks" },
   { code: "COT", hint: "CFTC positioning" },
 ];
 
 function blank(value: string | null | undefined): string {
   return value ? value : "—";
-}
-
-function px(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
-  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-}
-
-function signedPx(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
-}
-
-function pct(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)}%`;
 }
 
 function contracts(value: number | null | undefined, signed = false): string {
@@ -39,43 +21,6 @@ function contracts(value: number | null | undefined, signed = false): string {
   if (value > 0) return `+${text}`;
   if (value < 0) return `-${text}`;
   return "0";
-}
-
-function CmdView({ board }: { board: CommodityBoard | null }) {
-  if (!board) return <div className="px-2 py-2 text-[11px] text-dim">LOAD</div>;
-  return (
-    <div className="min-h-0">
-      <table className="w-full min-w-[860px] text-[11px]">
-        <thead className="text-dim">
-          <tr>
-            {["Name", "Contract", "Last", "Change", "%", "Prior", "Low", "High", "Vol", "Venue"].map((label) => (
-              <th key={label} className="px-2 py-1 text-left font-normal">{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {board.rows.map((row) => (
-            <tr key={row.symbol} className="border-t border-border" title={row.reason ?? row.source}>
-              <td className="px-2 py-1 text-amber">
-                {row.name}
-                <span className="ml-1 text-[9px] text-dim">FUT</span>
-              </td>
-              <td className="max-w-40 truncate px-2 py-1 text-muted">{blank(row.contract)} <span className="text-dim">{row.symbol}</span></td>
-              <td className="px-2 py-1">{px(row.price)}</td>
-              <td className={`px-2 py-1 ${toneClass(toneOf(row.change))}`}>{signedPx(row.change)}</td>
-              <td className={`px-2 py-1 ${toneClass(toneOf(row.changePct))}`}>{pct(row.changePct)}</td>
-              <td className="px-2 py-1 text-muted">{px(row.previousClose)}</td>
-              <td className="px-2 py-1">{px(row.dayLow)}</td>
-              <td className="px-2 py-1">{px(row.dayHigh)}</td>
-              <td className="px-2 py-1 text-muted">{row.volume == null ? "—" : formatCompact(row.volume, 1)}</td>
-              <td className="px-2 py-1 text-dim">{blank(row.venue)}{row.currency ? ` ${row.currency}` : ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="px-2 py-1 text-[10px] leading-relaxed text-dim">{board.note}</p>
-    </div>
-  );
 }
 
 function CbView({ board }: { board: CentralBankBoard | null }) {
@@ -151,8 +96,6 @@ function CotView({ board }: { board: CotBoard | null }) {
 
 export function MarketPanel() {
   const { marketView, setMarketView, refreshing } = useTerminal();
-  const [cmd, setCmd] = useState<CommodityBoard | null>(null);
-  const [cmdMeta, setCmdMeta] = useState<Meta | null>(null);
   const [cb, setCb] = useState<CentralBankBoard | null>(null);
   const [cbMeta, setCbMeta] = useState<Meta | null>(null);
   const [cot, setCot] = useState<CotBoard | null>(null);
@@ -161,11 +104,6 @@ export function MarketPanel() {
   useEffect(() => {
     let cancel = false;
     const load = () => {
-      api.cmd().then((section) => {
-        if (cancel) return;
-        setCmd(section.data);
-        setCmdMeta(section.meta);
-      }).catch(() => undefined);
       api.cb().then((section) => {
         if (cancel) return;
         setCb(section.data);
@@ -185,12 +123,8 @@ export function MarketPanel() {
     };
   }, [refreshing]);
 
-  const meta = marketView === "CMD" ? cmdMeta : marketView === "CB" ? cbMeta : cotMeta;
-  const title = marketView === "CMD"
-    ? "Commodity futures"
-    : marketView === "CB"
-      ? "Central banks"
-      : "Commitment of traders";
+  const meta = marketView === "COT" ? cotMeta : cbMeta;
+  const title = marketView === "COT" ? "Commitment of traders" : "Central banks";
 
   return (
     <section className="flex h-48 shrink-0 flex-col border-t border-border bg-panel" data-testid="market-panel">
@@ -217,7 +151,6 @@ export function MarketPanel() {
         <div className="ml-auto"><SourcePill meta={meta} /></div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
-        {marketView === "CMD" ? <CmdView board={cmd} /> : null}
         {marketView === "CB" ? <CbView board={cb} /> : null}
         {marketView === "COT" ? <CotView board={cot} /> : null}
       </div>
