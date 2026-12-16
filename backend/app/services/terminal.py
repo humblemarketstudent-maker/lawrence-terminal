@@ -382,11 +382,16 @@ class Terminal:
         if series and len(series) >= 3:
             self.cache.set("fred", series, self.settings.cache_ttl_macro)
             self.cache.set("fred-meta", self._meta("live", "fred" if not self.settings.fred_api_key else "fred-api", iso()), self.settings.cache_ttl_macro)
+        previous_hit = self.cache.get("asia-cal", allow_stale=True)
+        previous = previous_hit.value if previous_hit else None
         try:
-            asia = await fetch_asia_calendar()
+            asia = await fetch_asia_calendar(previous)
         except Exception as exc:
             log.warning("asia calendar failed: %s", exc)
-            asia = {"events": [], "note": "Asia-Pacific calendar did not respond. No Asia rows are shown."}
+            asia = {"events": [], "note": "Asia-Pacific calendar did not respond. No Asia rows are shown.", "ok": False}
+        # A failed refresh must not blank rows that were downloaded earlier.
+        if not asia.get("events") and previous and previous.get("events"):
+            asia = previous
         self.cache.set("asia-cal", asia, self.settings.cache_ttl_macro)
 
     def _fred(self) -> tuple[dict, Meta]:

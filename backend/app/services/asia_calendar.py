@@ -5,15 +5,26 @@ Bloomberg's public calendar page is a shell: the event grid is not in the
 payload, and the embedded frame is a third-party widget that does not answer
 here. Neither is used as a source.
 
-The rows below come from the Forex Factory public week feed. Only prints in
-that payload are kept. A missing forecast, previous, or actual stays blank.
+Primary source: the TradingView public economic-calendar feed
+(economic-calendar.tradingview.com/events), which carries China, Hong Kong,
+Japan, Korea, Taiwan, India, Australia, New Zealand, and ASEAN releases.
+Fallback: the Forex Factory public week feed, which the Render server has
+been refused with HTTP 429 since 7 Dec 2026.
+
+Only prints in those payloads are kept. A missing forecast, previous, or
+actual stays blank. The last good result is kept on disk so a failed refresh
+does not blank the panel.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
-from datetime import datetime, timedelta
+import tempfile
+import time
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -23,7 +34,9 @@ from app.schemas import EcoEvent
 log = logging.getLogger(__name__)
 
 SOURCE = "Forex Factory"
+TV_SOURCE = "TradingView"
 FEED_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+TV_URL = "https://economic-calendar.tradingview.com/events"
 HKT = ZoneInfo("Asia/Hong_Kong")
 
 # Currency codes on the public feed, limited to the Asia-Pacific desk.
@@ -44,8 +57,30 @@ COUNTRIES = {
     "NZD": "New Zealand",
 }
 
+# ISO country codes on the TradingView feed.
+TV_COUNTRIES = {
+    "CN": "China",
+    "JP": "Japan",
+    "AU": "Australia",
+    "HK": "Hong Kong",
+    "KR": "Korea",
+    "TW": "Taiwan",
+    "IN": "India",
+    "SG": "Singapore",
+    "MY": "Malaysia",
+    "ID": "Indonesia",
+    "TH": "Thailand",
+    "PH": "Philippines",
+    "VN": "Vietnam",
+    "NZ": "New Zealand",
+}
+
 _MAJOR = re.compile(
     r"\b(cpi|gdp|pmi|ppi|trade balance|unemployment|employment|payrolls?|jobless|jobs|cash earnings|cash rate|official cash|policy rate|rate statement|retail sales|industrial production)\b",
+    re.I,
+)
+_TV_MAJOR = re.compile(
+    r"cpi|inflation|gdp|pmi|ppi|trade|unemploy|employment|payroll|jobless|rate decision|interest rate|policy rate|retail sales|industrial production|exports|imports|tankan",
     re.I,
 )
 _CPI = re.compile(r"\b(cpi|ppi|inflation)\b", re.I)
@@ -60,7 +95,18 @@ NOTE = (
     "Reuters and Bloomberg calendar pages did not return event rows, so those names are not used as the source. "
     "Hong Kong, Korea, Taiwan, India, and ASEAN appear only when this week's feed includes them."
 )
+TV_NOTE = (
+    "Asia-Pacific rows are the TradingView public economic calendar for this week and next (medium and high "
+    "importance, plus major low-importance releases such as CPI, GDP, jobs, trade, PMI, and rate decisions). "
+    "Forecast, actual, and previous are that feed's prints and stay blank when the feed omits them. "
+    "Times are Asia/Hong_Kong. Reuters and Bloomberg calendar pages did not return event rows, so those names "
+    "are not used as the source."
+)
 FAILED_NOTE = "Asia-Pacific calendar did not respond. No Asia rows are shown."
+STALE_NOTE = "The Asia-Pacific calendar refresh failed; showing the last successful download from {when}."
+
+CACHE_PATH = os.environ.get("ASIA_CALENDAR_CACHE", os.path.join(tempfile.gettempdir(), "lawrence-asia-calendar.json"))
+MAX_STALE = timedelta(days=8)
 
 
 def _category(title: str) -> str:
@@ -162,16 +208,193 @@ def parse_asia_calendar(rows: list | None) -> list[EcoEvent]:
     return events
 
 
-async def fetch_asia_calendar() -> dict:
-    """Public week feed. Failure returns no rows rather than a filled-in calendar."""
+def _tv_value(value: object, unit: object, scale: object) -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, float):
+        text = f"{value:.10g}"
+    else:
+        text = str(value).strip()
+    unit_text = str(unit or "").strip()
+    scale_text = str(scale or "").strip()
+    if unit_text == "%":
+        return f"{text}%"
+    tail = " ".join(part for part in (unit_text, scale_text) if part)
+    return f"{text} {tail}" if tail else text
+
+
+def _tv_keep(importance: object, title: str) -> bool:
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=4.0), follow_redirects=True) as client:
-            response = await client.get(FEED_URL, headers={"User-Agent": "APEX Terminal research@apex-terminal.local", "Accept": "application/json"})
-            response.raise_for_status()
-            payload = response.json()
-    except Exception as exc:
-        log.warning("asia calendar failed: %s", exc)
-        return {"events": [], "note": FAILED_NOTE}
+        level = int(importance)
+    except (TypeError, ValueError):
+        return False
+    if level >= 0:
+        return True
+    return _TV_MAJOR.search(title) is not None
+
+
+def parse_tradingview_calendar(rows: list | None) -> list[EcoEvent]:
+    """Turn TradingView calendar rows into Asia-Pacific events."""
+    events: list[EcoEvent] = []
+    seen: set[str] = set()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        country = str(row.get("country") or "").upper()
+        region = TV_COUNTRIES.get(country)
+        title = str(row.get("title") or "").strip()
+        raw_when = str(row.get("date") or "").strip()
+        if not region or not title or not raw_when:
+            continue
+        if not _tv_keep(row.get("importance"), title):
+            continue
+        try:
+            moment = datetime.fromisoformat(raw_when.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        hong_kong = moment.astimezone(HKT)
+        period = str(row.get("period") or "").strip()
+        name = f"{title} ({period})" if period else title
+        event_id = f"asia-tv-{country}-{hong_kong.strftime('%Y%m%d%H%M')}-{title}"
+        if event_id in seen:
+            continue
+        seen.add(event_id)
+        try:
+            level = int(row.get("importance"))
+        except (TypeError, ValueError):
+            level = 0
+        events.append(
+            EcoEvent(
+                id=event_id,
+                date=hong_kong.date().isoformat(),
+                time=f"{hong_kong.strftime('%H:%M')} HKT",
+                region=region,
+                event=name,
+                category=_category(title),  # type: ignore[arg-type]
+                importance="high" if level >= 1 else "medium",
+                consensus=None,
+                actual=None,
+                prior=None,
+                unit="",
+                consensusSample=False,
+                actualSample=False,
+                area="ASIA",
+                source=TV_SOURCE,
+                sourceTime=None,
+                consensusText=_tv_value(row.get("forecast"), row.get("unit"), row.get("scale")),
+                actualText=_tv_value(row.get("actual"), row.get("unit"), row.get("scale")),
+                priorText=_tv_value(row.get("previous"), row.get("unit"), row.get("scale")),
+            )
+        )
+    events.sort(key=lambda item: (item.date, item.time, item.event))
+    return events
+
+
+def tv_window(now: datetime | None = None) -> tuple[datetime, datetime]:
+    """Monday 00:00 HKT of the current week through the end of next week."""
+    current = (now or datetime.now(HKT)).astimezone(HKT)
+    monday = (current - timedelta(days=current.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday, monday + timedelta(days=14)
+
+
+def _save_last_good(payload: dict) -> None:
+    try:
+        record = {
+            "saved_at": time.time(),
+            "note": payload.get("note"),
+            "events": [event.model_dump() for event in payload.get("events") or []],
+        }
+        tmp = f"{CACHE_PATH}.tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(record, handle)
+        os.replace(tmp, CACHE_PATH)
+    except Exception as exc:  # pragma: no cover - disk is best effort
+        log.warning("asia calendar cache write failed: %s", exc)
+
+
+def _load_last_good() -> dict | None:
+    try:
+        with open(CACHE_PATH, encoding="utf-8") as handle:
+            record = json.load(handle)
+        saved = datetime.fromtimestamp(float(record["saved_at"]), tz=HKT)
+        if datetime.now(HKT) - saved > MAX_STALE:
+            return None
+        events = [EcoEvent(**row) for row in record.get("events") or []]
+        if not events:
+            return None
+        when = saved.strftime("%d %b %H:%M HKT")
+        return {"events": events, "note": f"{STALE_NOTE.format(when=when)} {record.get('note') or ''}".strip(), "ok": False}
+    except FileNotFoundError:
+        return None
+    except Exception as exc:  # pragma: no cover
+        log.warning("asia calendar cache read failed: %s", exc)
+        return None
+
+
+async def _fetch_tradingview(client: httpx.AsyncClient) -> list[EcoEvent]:
+    start, end = tv_window()
+    params = {
+        "from": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "to": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "countries": ",".join(TV_COUNTRIES),
+    }
+    response = await client.get(
+        TV_URL,
+        params=params,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+            "Origin": "https://www.tradingview.com",
+            "Referer": "https://www.tradingview.com/",
+            "Accept": "application/json",
+        },
+    )
+    response.raise_for_status()
+    payload = response.json()
+    rows = payload.get("result") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("TradingView calendar payload has no result list")
+    return parse_tradingview_calendar(rows)
+
+
+async def _fetch_forex_factory(client: httpx.AsyncClient) -> list[EcoEvent]:
+    response = await client.get(FEED_URL, headers={"User-Agent": "APEX Terminal research@apex-terminal.local", "Accept": "application/json"})
+    response.raise_for_status()
+    payload = response.json()
     if not isinstance(payload, list):
-        return {"events": [], "note": FAILED_NOTE}
-    return {"events": parse_asia_calendar(payload), "note": NOTE}
+        raise ValueError("Forex Factory payload is not a list")
+    return parse_asia_calendar(payload)
+
+
+async def fetch_asia_calendar(previous: dict | None = None) -> dict:
+    """TradingView first, Forex Factory second, then the last good download.
+
+    A failure never replaces rows that were downloaded earlier. The result
+    carries ok so the caller can tell a fresh download from a fallback.
+    """
+    errors: list[str] = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=True) as client:
+        for name, fetch, note in (
+            (TV_SOURCE, _fetch_tradingview, TV_NOTE),
+            (SOURCE, _fetch_forex_factory, NOTE),
+        ):
+            try:
+                events = await fetch(client)
+            except Exception as exc:
+                errors.append(f"{name}: {exc}")
+                continue
+            if events:
+                result = {"events": events, "note": note, "ok": True}
+                _save_last_good(result)
+                return result
+            errors.append(f"{name}: no Asia rows")
+    log.warning("asia calendar failed: %s", "; ".join(errors))
+    if previous and previous.get("events"):
+        kept = dict(previous)
+        kept["ok"] = False
+        return kept
+    cached = _load_last_good()
+    if cached:
+        return cached
+    return {"events": [], "note": FAILED_NOTE, "ok": False}
