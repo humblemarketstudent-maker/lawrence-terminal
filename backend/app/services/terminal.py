@@ -172,7 +172,7 @@ class Terminal:
         symbols = _unique(symbols)
         if not symbols:
             return
-        # Dashboard symbols first so the strip paints before the 478-name equity book finishes.
+        # Dashboard symbols first so the strip paints before the 472-name equity book finishes.
         priority = set(market_symbols())
         symbols = [symbol for symbol in symbols if symbol in priority] + [symbol for symbol in symbols if symbol not in priority]
         chunk_size = 40
@@ -540,7 +540,7 @@ class Terminal:
             if quote is not None:
                 quotes[symbol] = quote
         fred_hit = self.cache.get("fred", allow_stale=True)
-        # Quote TTL is 20s, shorter than one pass over the 478-name equity book, so a
+        # Quote TTL is 20s, shorter than one pass over the 472-name equity book, so a
         # fresh live print is still the last close after the TTL flips. The
         # pill stays LIVE for those prints instead of flashing STALE.
         return build_dashboard(

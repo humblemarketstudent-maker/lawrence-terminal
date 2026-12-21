@@ -30,6 +30,7 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
     <div
       id={`watch-row-${symbol}`}
       data-idx={symbol}
+      data-testid={active === symbol ? "watchlist-active-row" : undefined}
       role="option"
       aria-selected={highlighted}
       className={`border-b border-border px-2 ${compact ? "py-1" : "py-1.5"} ${marked} ${bar}`}
@@ -130,7 +131,7 @@ function capLabel(quote: Quote | undefined): string {
 }
 
 export function Watchlist() {
-  const { watchlist, addTicker, quoteMeta, quotes, symbol: active, selectTicker, density, setDensity, sortKey, sortDir, setSort } = useTerminal();
+  const { watchlist, addTicker, quoteMeta, quotes, symbol: active, selectTicker, density, setDensity, sortKey, sortDir, setSort, setVisibleWatchlist } = useTerminal();
   const [fx, setFx] = useState<Record<string, number>>({});
   useEffect(() => {
     let cancel = false;
@@ -179,6 +180,9 @@ export function Watchlist() {
       return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
     });
   }, [fx, query, quotes, sortDir, sortKey, watchlist]);
+  useEffect(() => {
+    setVisibleWatchlist(visible);
+  }, [setVisibleWatchlist, visible]);
   const countLabel = filtering ? `${visible.length} of ${watchlist.length}` : String(watchlist.length);
   const breadth = useMemo(() => {
     let advancers = 0;
@@ -219,8 +223,8 @@ export function Watchlist() {
       }),
     );
   }
-  const cursorKey = `${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
-  const fallback = query.trim() ? 0 : Math.max(visible.indexOf(active), 0);
+  const cursorKey = `${query}\n${sortKey}\n${sortDir}\n${active}`;
+  const fallback = Math.max(visible.indexOf(active), 0);
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
   const highlight = Math.min(rawHighlight, Math.max(visible.length - 1, 0));
   const highlightedSymbol = visible[highlight] ?? "";

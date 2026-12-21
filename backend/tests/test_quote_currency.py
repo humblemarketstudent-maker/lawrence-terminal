@@ -103,6 +103,10 @@ def test_exchange_suffixes_are_not_labeled_us():
     assert bloomberg_label("^HSI") == "HSI Index"
     assert bloomberg_label("HSTECH.HK") == "HSTECH.HK Index"
     assert bloomberg_label("USDJPY=X") == "USDJPY Curncy"
+    assert bloomberg_label("UCB.VI") == "UCB AV"
+    assert bloomberg_label("SUNPHARMA.NS") == "SUNPHARMA IN"
+    assert bloomberg_label("688235.SS") == "688235 CG"
+    assert bloomberg_label("000001.SS") == "000001.SS Index"
 
 
 def test_breadth_skips_asia_indices_that_are_not_marked_as_indexes():
@@ -111,7 +115,7 @@ def test_breadth_skips_asia_indices_that_are_not_marked_as_indexes():
         assert symbol in ASIA_INDEX_SYMBOLS
     root = Path(__file__).resolve().parents[2]
     result = subprocess.run(
-        ["node", "--experimental-strip-types", "--test", "src/lib/breadth.test.ts"],
+        ["node", "--experimental-strip-types", "--test", "src/lib/breadth.test.ts", "src/lib/label.test.ts", "src/lib/period.test.ts"],
         cwd=root / "frontend",
         capture_output=True,
         text=True,

@@ -33,17 +33,17 @@ def _quote(symbol: str, price: float, change_pct: float, volume: float, *, sampl
 
 
 def test_equity_book_keeps_every_name():
-    assert len(DEFAULT_WATCHLIST) == 511
-    assert len(set(DEFAULT_WATCHLIST)) == 511
+    assert len(DEFAULT_WATCHLIST) == 505
+    assert len(set(DEFAULT_WATCHLIST)) == 505
     assert len(ASIA_INDEX_SYMBOLS) == 33
     assert set(ASIA_INDEX_SYMBOLS) <= set(DEFAULT_WATCHLIST)
     assert DEFAULT_WATCHLIST[-len(ASIA_INDEX_SYMBOLS):] == list(ASIA_INDEX_SYMBOLS)
     equities = equity_universe()
-    assert len(equities) == 478
+    assert len(equities) == 472
     assert equities == [symbol for symbol in DEFAULT_WATCHLIST if symbol not in set(ASIA_INDEX_SYMBOLS)]
-    for symbol in ("207940.KS", "RBLX", "CMG", "COHR", "KEYS", "601288.SS", "600519.SS", "RELIANCE.NS", "601318.SS", "TCS.NS", "CDI.PA", "ANZ.AX", "MQG.AX", "2881.TW", "RWE.DE", "CVE.TO", "BRK-B", "GOOG", "ISP.MI", "PETR4.SA"):
+    for symbol in ("RBLX", "COHR", "KEYS", "601288.SS", "600519.SS", "RELIANCE.NS", "601318.SS", "TCS.NS", "CDI.PA", "ANZ.AX", "MQG.AX", "2881.TW", "BRK-B", "GOOG", "ISP.MI", "PETR4.SA", "UCB.VI", "SUNPHARMA.NS", "A", "HUM", "688235.SS", "XEL", "1398.HK", "9988.HK", "0857.HK", "0941.HK", "3968.HK", "0883.HK", "0728.HK", "2359.HK", "9999.HK"):
         assert symbol in equities
-    for symbol in ("GOOGL", "BRK-A", "RLI.F", "2318.HK", "TCS.BO", "DIO.F", "ANZGY", "MQBKY", "HUM", "WAB", "LHX", "KDP", "FANG", "ADSK"):
+    for symbol in ("GOOGL", "BRK-A", "RLI.F", "2318.HK", "TCS.BO", "DIO.F", "ANZGY", "MQBKY", "WAB", "LHX", "KDP", "FANG", "ADSK", "ONC", "6160.HK", "207940.KS", "1303.TW", "INFY.NS", "GALD.SW", "HEIA.AS", "NKE", "CMG", "CVE.TO", "ACA.PA", "AZO", "RWE.DE"):
         assert symbol not in DEFAULT_WATCHLIST
     assert not any(symbol.startswith("^") for symbol in equities)
     root = Path(__file__).resolve().parents[2]
@@ -201,7 +201,7 @@ def test_dashboard_route_has_no_placeholder_prices_when_live_is_off():
         assert body.status_code == 200
         payload = body.json()
         assert [row["name"] for row in payload["data"]["strip"]] == [spec.name for spec in STRIP]
-        assert payload["data"]["movers"]["universe"] == 478
+        assert payload["data"]["movers"]["universe"] == 472
         assert payload["data"]["movers"]["activity"] == "volume"
         assert payload["data"]["movers"]["active"] == []
         assert len(payload["data"]["fx"]) == 9
