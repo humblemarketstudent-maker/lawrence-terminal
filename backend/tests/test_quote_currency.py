@@ -4,7 +4,8 @@ import subprocess
 from pathlib import Path
 
 from app.services.yahoo_public import quote_from_chart
-from app.symbols import ASIA_INDEX_SYMBOLS, currency_for
+from app.services.yahoo_public import cap_cache_value, resolve_market_cap
+from app.symbols import ASIA_INDEX_SYMBOLS, bloomberg_label, currency_for
 
 
 def test_suffixes_on_the_book_are_not_labeled_usd():
@@ -76,13 +77,54 @@ def test_chart_meta_currency_is_kept_for_a_shanghai_listing():
     assert quote.currency == "CNY"
 
 
+def test_page_cap_replaces_a_half_size_info_cap_and_is_not_replaced_later():
+    published = 5211798110208
+    half = 2605899055104
+    assert resolve_market_cap(published, half) == published
+    assert resolve_market_cap(None, half) == half
+    stored = cap_cache_value(True, published, half, None)
+    assert stored == {"source": "page", "cap": published}
+    assert cap_cache_value(True, None, half, stored) == stored
+
+
+def test_london_fast_info_is_not_used_as_a_market_cap_fallback():
+    from app.adapters.yfinance_adapter import fast_cap_allowed, yahoo_fast_market_cap
+
+    assert fast_cap_allowed("HSBA.L") is False
+    assert yahoo_fast_market_cap("HSBA.L") is None
+    assert fast_cap_allowed("AAPL") is True
+    assert fast_cap_allowed("SAN.MC") is True
+
+
+def test_exchange_suffixes_are_not_labeled_us():
+    assert bloomberg_label("LICI.NS") == "LICI IN"
+    assert bloomberg_label("600519.SS") == "600519 CG"
+    assert bloomberg_label("RELIANCE.NS") == "RELIANCE IN"
+    assert bloomberg_label("ANZ.AX") == "ANZ AU"
+    assert bloomberg_label("005930.KS") == "005930 KP"
+    assert bloomberg_label("RY.TO") == "RY CT"
+    assert bloomberg_label("NESN.SW") == "NESN SE"
+    assert bloomberg_label("2330.TW") == "2330 TT"
+    assert bloomberg_label("300750.SZ") == "300750 CS"
+    assert bloomberg_label("NSE.BO") == "NSE IB"
+    assert bloomberg_label("AAPL") == "AAPL US"
+    assert bloomberg_label("0700.HK") == "700 HK"
+    assert bloomberg_label("^HSI") == "HSI Index"
+    assert bloomberg_label("HSTECH.HK") == "HSTECH.HK Index"
+    assert bloomberg_label("USDJPY=X") == "USDJPY Curncy"
+    assert bloomberg_label("UCB.VI") == "UCB AV"
+    assert bloomberg_label("SUNPHARMA.NS") == "SUNPHARMA IN"
+    assert bloomberg_label("688235.SS") == "688235 CG"
+    assert bloomberg_label("000001.SS") == "000001.SS Index"
+
+
 def test_breadth_skips_asia_indices_that_are_not_marked_as_indexes():
     names = ("000001.SS", "399001.SZ", "399006.SZ", "000688.SS", "000905.SS", "HSTECH.HK", "PSEI.PS", "ASEAN40.FGI")
     for symbol in names:
         assert symbol in ASIA_INDEX_SYMBOLS
     root = Path(__file__).resolve().parents[2]
     result = subprocess.run(
-        ["node", "--experimental-strip-types", "--test", "src/lib/breadth.test.ts"],
+        ["node", "--experimental-strip-types", "--test", "src/lib/breadth.test.ts", "src/lib/label.test.ts", "src/lib/period.test.ts"],
         cwd=root / "frontend",
         capture_output=True,
         text=True,

@@ -15,7 +15,8 @@ import {
 } from "lightweight-charts";
 import { useTerminal } from "../context/TerminalContext.tsx";
 import { api } from "../lib/api.ts";
-import { formatCompact, formatPrice } from "../lib/format.ts";
+import { formatCompact, formatPct, formatPrice, formatSigned, toneClass, toneOf } from "../lib/format.ts";
+import { periodMove } from "../lib/period.ts";
 import { ema, macd, rsi, sma } from "../lib/indicators.ts";
 import type { Bar } from "../types.ts";
 import { EmptyNote, PanelFrame, SourcePill } from "./bits.tsx";
@@ -98,6 +99,8 @@ export function ChartPanel() {
 
   const last = bars[bars.length - 1] ?? null;
   const readout = legend ?? last;
+  const period = useMemo(() => periodMove(bars), [bars]);
+  const comparePeriod = useMemo(() => periodMove(activeCompare), [activeCompare]);
 
   useEffect(() => {
     const node = host.current;
@@ -295,6 +298,20 @@ export function ChartPanel() {
               </Button>
             ))}
           </div>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-2 py-1 text-[11px]" data-testid="gp-period-return">
+          <span className="text-[10px] uppercase tracking-wide text-dim">{timeframe} return</span>
+          <span className={toneClass(toneOf(period.changePct))} data-testid="gp-period-return-primary">
+            {symbol} {formatPct(period.changePct, 2)} {formatSigned(period.change, 2)}
+          </span>
+          <span className="text-muted">
+            H {formatPrice(period.high)} L {formatPrice(period.low)}
+          </span>
+          {compare.trim() ? (
+            <span className={toneClass(toneOf(comparePeriod.changePct))} data-testid="gp-period-return-compare">
+              {compare.trim().toUpperCase()} {formatPct(comparePeriod.changePct, 2)} {formatSigned(comparePeriod.change, 2)}
+            </span>
+          ) : null}
         </div>
         {compare.trim() ? <div className="px-2 py-1 text-[10px] text-dim">Normalized to percent return from the first bar. {symbol} amber, {compare.toUpperCase()} white.</div> : null}
         {bars.length === 0 ? (

@@ -469,11 +469,51 @@ def download_quote_page_market_cap(symbol: str) -> tuple[bool, float | None]:
     return True, market_cap_from_quote_page(html, symbol)
 
 
+def fast_cap_allowed(symbol: str) -> bool:
+    """London .L quotes are in pence. fast_info can treat that print as pounds."""
+    return not symbol.upper().endswith(".L")
+
+
+def yahoo_fast_market_cap(symbol: str) -> float | None:
+    """This symbol's own Yahoo cap from fast_info (shares × last price). None if absent."""
+    if not fast_cap_allowed(symbol):
+        return None
+    import yfinance as yf
+
+    try:
+        cap = yf.Ticker(symbol).fast_info.market_cap
+    except Exception as exc:
+        log.info("fast market cap %s: %s", symbol, exc)
+        return None
+    number = num(cap)
+    if number is None or number <= 0:
+        return None
+    return float(number)
+
+
 def _enrich_info(symbol: str, info: dict) -> dict:
-    """Fill profile fields quoteSummary omitted. Existing values are kept."""
+    """Fill profile fields quoteSummary omitted.
+
+    A quote-page headline cap replaces info.marketCap. yfinance can report
+    LICI at half the published cap when an older share count is multiplied by
+    the price. The page header is the published figure. When the header is
+    blank, this symbol's own fast_info cap is kept.
+    """
     needed = ("longBusinessSummary", "sector", "industry", "forwardPE", "priceToBook", "marketCap")
+    page: dict = {}
     if any(info.get(key) in (None, "", []) for key in needed):
-        info = fill_missing(info, parse_quote_page(_quote_page(symbol), symbol))
+        page = parse_quote_page(_quote_page(symbol), symbol)
+        info = fill_missing(info, page)
+    elif info.get("marketCap") not in (None, "", []):
+        page = parse_quote_page(_quote_page(symbol), symbol)
+    page_cap = page.get("marketCap") if isinstance(page.get("marketCap"), (int, float)) else None
+    info["pageMarketCap"] = page_cap
+    if page_cap:
+        info["marketCap"] = page_cap
+    elif info.get("marketCap") in (None, "", []):
+        fast_cap = yahoo_fast_market_cap(symbol)
+        if fast_cap:
+            info["marketCap"] = fast_cap
     if info.get("forwardPE") in (None, "") or info.get("priceToBook") in (None, ""):
         info = fill_missing(info, _timeseries_measures(symbol))
     return info

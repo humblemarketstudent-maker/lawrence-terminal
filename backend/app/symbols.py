@@ -5,70 +5,71 @@ from __future__ import annotations
 import re
 
 DEFAULT_WATCHLIST = [
-    "AAPL", "MSFT", "GOOG", "NVDA", "AMZN", "SPCX", "META", "2222.SR",
-    "AVGO", "ANT", "2330.TW", "TSLA", "LLY", "BRK-B", "WMT", "005930.KS",
-    "MU", "JPM", "V", "AMD", "000660.KS", "XOM", "JNJ", "MA",
-    "ABBV", "ASML.AS", "601939.SS", "COST", "CSCO", "PLTR", "KO", "688825.SS",
-    "PG", "0700.HK", "CVX", "601288.SS", "RO.SW", "PANW", "GE", "HD",
-    "MRK", "1398.HK", "601988.SS", "BAC", "UNH", "ORCL", "INTC", "AZN.L",
-    "NOVN.SW", "600519.SS", "PM", "RTX", "HSBA.L", "OR.PA", "SHEL.L", "NESN.SW",
-    "IBM", "AMGN", "NFLX", "MS", "TXN", "RY.TO", "7203.T", "TMO",
-    "AMAT", "CAT", "ANET", "CRWD", "LIN", "GS", "SAP.DE", "LRCX",
-    "WFC", "DIS", "9988.HK", "SIE.DE", "0857.HK", "0941.HK", "8306.T", "SHOP.TO",
-    "GILD", "MC.PA", "AXP", "MCD", "VZ", "ITX.MC", "BHP.AX", "DELL",
-    "RELIANCE.NS", "KLAC", "WELL", "APH", "PEP", "ALV.DE", "NOVO-B.CO", "CBA.AX",
-    "GEV", "ABT", "TTE.PA", "C", "TD.TO", "AIR.PA", "UNP", "DE",
-    "2454.TW", "ARM", "BLK", "NEE", "TMUS", "3968.HK", "QCOM", "601088.SS",
-    "IBE.MC", "ADI", "SAN.MC", "PFE", "DHR", "SCHW", "ABI.BR", "COP",
-    "T", "601628.SS", "RR.L", "6501.T", "6758.T", "APP", "TJX", "9983.T",
-    "HDFCBANK.NS", "SAF.PA", "SU.PA", "300750.SZ", "ABBN.SW", "6098.T", "ULVR.L", "ACN",
-    "LMT", "BX", "ISRG", "DTE.DE", "RMS.PA", "JPL.NS", "BHARTIARTL.NS", "D05.SI",
-    "601318.SS", "CB", "8316.T", "UCG.MI", "MRVL", "SPGI", "VRTX", "IBKR",
-    "CRM", "UBSG.SW", "ICICIBANK.NS", "SPOT", "PDD", "PGR", "RIO.L", "LOW",
-    "0883.HK", "SAN.PA", "FTNT", "AI.PA", "BA", "MO", "9984.T", "BBVA.MC",
-    "BATS.L", "ETN", "MCK", "UBER", "ADP", "SCCO", "BMY", "PLD",
-    "INVE-B.ST", "6857.T", "PH", "SBUX", "STX", "8058.T", "CFR.SW", "BKNG",
-    "SYK", "601328.SS", "SBIN.NS", "WDC", "ABNB", "ZURN.SW", "6861.T", "CME",
-    "NEM", "600900.SS", "MDT", "ENR.F", "NET", "601138.SS", "8411.T", "BNP.PA",
-    "BP.L", "8035.T", "REGN", "SO", "MAR", "ENEL.MI", "CS.PA", "ISP.MI",
-    "000333.SZ", "ENB.TO", "TCS.NS", "BMO.TO", "CVS", "GSK.L", "COF", "601658.SS",
-    "600028.SS", "ICE", "GD", "HCA", "002594.SZ", "MRSH", "DUK", "601899.SS",
-    "EQIX", "SNDK", "1120.SR", "8766.T", "BNS.TO", "MMM", "WM", "8001.T",
-    "MRNA", "1299.HK", "MPC", "PETR4.SA", "688256.SS", "SNOW", "CMCSA", "UPS",
-    "HWM", "BNY", "CM.TO", "VLO", "BN.TO", "PSX", "MSI", "CNQ.TO",
-    "PWR", "CSX", "CTAS", "RCL", "9432.T", "AEM.TO", "2317.TW", "GLW",
-    "AMT", "TT", "285A.T", "EQNR.OL", "SPG", "CVNA", "O39.SI", "WMB",
-    "SHW", "ECL", "EMR", "EL.PA", "MNST", "SNPS", "KKR", "CDI.PA",
-    "CDNS", "MCO", "BAM.TO", "USB", "MDLZ", "NG.L", "INGA.AS", "CABK.MC",
-    "HLT", "ADBE", "NOC", "JCI", "BA.L", "ELV", "8031.T", "CEG",
-    "1810.HK", "WBC.AX", "ANZ.AX", "NOW", "MUV2.DE", "CP.TO", "PNC", "ITW",
-    "GMEXICOB.MX", "TRV", "EPD", "ATCO-B.ST", "601998.SS", "CL", "BAJFINANCE.NS", "DASH",
-    "2308.TW", "RSG", "ITUB4.SA", "TGT", "4519.T", "NAB.AX", "SU.TO", "MELI",
-    "ARGX.BR", "9434.T", "FCX", "300308.SZ", "CNR.TO", "AMXB.MX", "INTU", "REL.L",
-    "ORLY", "EOG", "PRX.AS", "HON", "MRK.DE", "NSC", "ENI.MI", "RACE.MI",
-    "GLEN.L", "2359.HK", "4502.T", "VIC.VN", "ENGI.PA", "GM", "AJG", "G.MI",
-    "DG.PA", "688041.SS", "TDG", "9633.HK", "FDX", "DHL.DE", "9999.HK", "402340.KS",
-    "KMI", "COR", "BARC.L", "CI", "AON", "2914.T", "LLOY.L", "TRP.TO",
-    "GWW", "VOLV-A.ST", "MPWR", "VRT", "AEP", "NSE.BO", "9433.T", "APD",
-    "3711.TW", "APO", "URI", "SLB", "MFC.TO", "EMIRATESNBD.AE", "ET", "LSEG.L",
-    "KMB", "7011.T", "BSX", "IFX.DE", "NXPI", "LNG", "DLR", "TRGP",
-    "CPG.L", "DELTA.BK", "ALL", "LT.NS", "7974.T", "NDAQ", "CAH", "PSA",
-    "4063.T", "601166.SS", "UCB.VI", "NU", "EW", "CSL.AX", "WPM.TO", "7182.T",
-    "HO.PA", "6503.T", "ROST", "HOOD", "373220.KS", "CRH", "1211.SR", "FAST",
-    "DDOG", "2388.HK", "NWG.L", "DB1.DE", "600030.SS", "TEL", "6981.T", "CMI",
-    "MPLX", "DBK.DE", "AFL", "NDA-FI.HE", "0388.HK", "1180.SR", "ABX.TO", "MQG.AX",
-    "DGE.L", "002371.SZ", "BDX", "3690.HK", "NUE", "BAYN.DE", "L.TO", "PCAR",
-    "DAL", "KOTAKBANK.NS", "LONN.SW", "O", "D", "IDXX", "HINDUNILVR.NS", "MET",
-    "LICI.NS", "HPE", "OKE", "WES.AX", "7010.SR", "0981.HK", "GWO.TO", "ATD.TO",
-    "NA.TO", "EOAN.DE", "IMO.TO", "207940.KS", "1303.TW", "GRMN", "INFY.NS", "MDLN",
-    "Z74.SI", "STAN.L", "AME", "SHL.DE", "CCEP.L", "009150.KS", "LITE", "2881.TW",
-    "BE", "GALD.SW", "002475.SZ", "7741.T", "600000.SS", "HEIA.AS", "HONA", "VMRK",
-    "RBLX", "GLE.PA", "NKE", "CMG", "0728.HK", "CVE.TO", "ACA.PA", "TFC",
-    "AZO", "COHR", "KEYS", "RWE.DE", "SRE", "OXY", "^302000-USD-STRD", "^899903-USD-STRD",
-    "^899800-USD-STRD", "^SPASIA50", "^DJAT", "^N225", "^AXJO", "^AORD", "^AXKO", "^NZ50",
-    "000001.SS", "399001.SZ", "000300.SS", "399006.SZ", "000688.SS", "000905.SS", "^HSCE", "^HSI",
-    "HSTECH.HK", "^KS11", "^KQ11", "^KS200", "^TWII", "^STI", "^JKSE", "^SET.BK",
-    "^KLSE", "PSEI.PS", "^VNINDEX.VN", "ASEAN40.FGI", "^NSEI", "^BSESN", "^CRSLDX",
+    "AAPL", "GOOG", "NVDA", "MSFT", "AMZN", "SPCX", "ANT", "AVGO",
+    "META", "2222.SR", "2330.TW", "TSLA", "BRK-B", "LLY", "WMT", "MU",
+    "005930.KS", "AMD", "JPM", "V", "000660.KS", "XOM", "JNJ", "MA",
+    "ASML.AS", "CSCO", "ABBV", "PLTR", "COST", "601939.SS", "688825.SS", "PG",
+    "KO", "PANW", "0700.HK", "CVX", "601288.SS", "ORCL", "RO.SW", "GE",
+    "1398.HK", "MRK", "HD", "601988.SS", "BAC", "INTC", "UNH", "ANET",
+    "NOVN.SW", "600519.SS", "PM", "TXN", "RTX", "AZN.L", "TMO", "CRWD",
+    "MS", "SHEL.L", "IBM", "CAT", "HSBA.L", "AMAT", "OR.PA", "AMGN",
+    "NFLX", "NESN.SW", "RY.TO", "LRCX", "7203.T", "GS", "WFC", "SAP.DE",
+    "LIN", "DELL", "DIS", "0857.HK", "GEV", "0941.HK", "SHOP.TO", "8306.T",
+    "ARM", "SIE.DE", "VZ", "9988.HK", "AXP", "MCD", "KLAC", "ITX.MC",
+    "GILD", "APH", "MC.PA", "PEP", "BHP.AX", "WELL", "ALV.DE", "C",
+    "RELIANCE.NS", "ABT", "QCOM", "TTE.PA", "ADI", "2454.TW", "TMUS", "TD.TO",
+    "NEE", "NOVO-B.CO", "BLK", "CBA.AX", "AIR.PA", "DE", "UNP", "IBE.MC",
+    "601088.SS", "3968.HK", "DHR", "APP", "6501.T", "SCHW", "9984.T", "T",
+    "SAN.MC", "MRVL", "COP", "TJX", "6758.T", "RR.L", "ABI.BR", "PFE",
+    "HDFCBANK.NS", "9983.T", "601628.SS", "601318.SS", "SU.PA", "ISRG", "ABBN.SW", "DTE.DE",
+    "6098.T", "300750.SZ", "STX", "BX", "FTNT", "LMT", "IBKR", "SAF.PA",
+    "JPL.NS", "ULVR.L", "WDC", "8316.T", "CB", "BHARTIARTL.NS", "NET", "SPGI",
+    "VRTX", "0883.HK", "ACN", "RMS.PA", "6857.T", "PGR", "ETN", "UBSG.SW",
+    "D05.SI", "ICICIBANK.NS", "MO", "UCG.MI", "CRM", "PLD", "RIO.L", "PDD",
+    "SAN.PA", "BA", "AI.PA", "SPOT", "ADP", "LOW", "MCK", "UBER",
+    "BBVA.MC", "BATS.L", "SCCO", "INVE-B.ST", "SBUX", "6861.T", "8035.T", "PH",
+    "ENR.F", "8058.T", "ZURN.SW", "MDT", "BKNG", "601138.SS", "601328.SS", "CFR.SW",
+    "8411.T", "BMY", "CME", "SBIN.NS", "600900.SS", "SYK", "NEM", "ABNB",
+    "BNP.PA", "BP.L", "SO", "REGN", "ENB.TO", "SNDK", "SNOW", "ENEL.MI",
+    "EQIX", "000333.SZ", "MAR", "ISP.MI", "COF", "BN.TO", "HCA", "CS.PA",
+    "600028.SS", "002594.SZ", "BMO.TO", "CVS", "601658.SS", "VLO", "TCS.NS", "601899.SS",
+    "GD", "PWR", "8766.T", "MRSH", "8001.T", "ICE", "MPC", "PETR4.SA",
+    "DUK", "MRNA", "GSK.L", "CEG", "GLW", "PSX", "MMM", "HWM",
+    "1120.SR", "BNS.TO", "285A.T", "2317.TW", "BNY", "CMCSA", "WM", "UPS",
+    "CM.TO", "MSI", "AMT", "1299.HK", "SNPS", "CNQ.TO", "WMB", "EQNR.OL",
+    "EMR", "CTAS", "CDNS", "CSX", "9432.T", "688256.SS", "CVNA", "RCL",
+    "TT", "MNST", "JCI", "ECL", "KKR", "AEM.TO", "O39.SI", "SPG",
+    "8031.T", "NOW", "2308.TW", "SHW", "USB", "MCO", "BAM.TO", "CDI.PA",
+    "ELV", "NG.L", "MDLZ", "ADBE", "GMEXICOB.MX", "EPD", "NOC", "INGA.AS",
+    "1810.HK", "CPG.L", "300308.SZ", "PNC", "ATCO-B.ST", "HLT", "TRV", "ITW",
+    "MUV2.DE", "CABK.MC", "CP.TO", "EL.PA", "601998.SS", "BA.L", "SU.TO", "CL",
+    "TGT", "MPWR", "DASH", "BAJFINANCE.NS", "ITUB4.SA", "2359.HK", "RSG", "VRT",
+    "MELI", "AMXB.MX", "9434.T", "DDOG", "EOG", "INTU", "WBC.AX", "FCX",
+    "PRX.AS", "KMI", "ANZ.AX", "4519.T", "NSE.BO", "HON", "REL.L", "AJG",
+    "GM", "ENI.MI", "G.MI", "CNR.TO", "MRK.DE", "NSC", "ARGX.BR", "FDX",
+    "GLEN.L", "ENGI.PA", "NAB.AX", "402340.KS", "3711.TW", "VIC.VN", "9633.HK", "RACE.MI",
+    "IFX.DE", "TRP.TO", "TDG", "ORLY", "DG.PA", "NXPI", "7011.T", "URI",
+    "688041.SS", "DHL.DE", "AON", "9999.HK", "BARC.L", "4502.T", "AEP", "APO",
+    "CI", "COR", "GWW", "LLOY.L", "DLR", "SLB", "HOOD", "9433.T",
+    "MFC.TO", "ET", "TRGP", "2914.T", "BSX", "6503.T", "VOLV-A.ST", "LSEG.L",
+    "LT.NS", "APD", "688235.SS", "7974.T", "4063.T", "EMIRATESNBD.AE", "HPE", "ALL",
+    "ROST", "DELTA.BK", "KMB", "BE", "LITE", "6981.T", "LNG", "NDAQ",
+    "CAH", "373220.KS", "NU", "TEL", "601166.SS", "EW", "7182.T", "WPM.TO",
+    "PSA", "CSL.AX", "002371.SZ", "NUE", "FAST", "DB1.DE", "CMI", "UCB.VI",
+    "HO.PA", "600030.SS", "NWG.L", "2388.HK", "1211.SR", "005380.KS", "COHR", "MPLX",
+    "D", "1180.SR", "BAYN.DE", "CRH", "GWO.TO", "DBK.DE", "LONN.SW", "LICI.NS",
+    "0388.HK", "KEYS", "002475.SZ", "ABX.TO", "NDA-FI.HE", "OKE", "BDX", "SUNPHARMA.NS",
+    "MQG.AX", "009150.KS", "AFL", "KOTAKBANK.NS", "MET", "IDXX", "O", "HINDUNILVR.NS",
+    "AME", "L.TO", "DGE.L", "ATD.TO", "0981.HK", "MDLN", "PCAR", "IMO.TO",
+    "7010.SR", "HONA", "NA.TO", "WES.AX", "DAL", "BIP", "2881.TW", "3690.HK",
+    "GRMN", "SHL.DE", "EOAN.DE", "Z74.SI", "A", "HUM", "600000.SS", "GLE.PA",
+    "STAN.L", "RBLX", "CCEP.L", "0728.HK", "SRE", "7741.T", "VMRK", "TFC",
+    "OXY", "SREN.SW", "XEL",
+    "^302000-USD-STRD", "^899903-USD-STRD", "^899800-USD-STRD", "^SPASIA50", "^DJAT", "^N225", "^AXJO", "^AORD",
+    "^AXKO", "^NZ50", "000001.SS", "399001.SZ", "000300.SS", "399006.SZ", "000688.SS", "000905.SS",
+    "^HSCE", "^HSI", "HSTECH.HK", "^KS11", "^KQ11", "^KS200", "^TWII", "^STI",
+    "^JKSE", "^SET.BK", "^KLSE", "PSEI.PS", "^VNINDEX.VN", "ASEAN40.FGI", "^NSEI", "^BSESN",
+    "^CRSLDX",
 ]
 
 # Asia benchmarks that already sit at the end of DEFAULT_WATCHLIST. They remain
@@ -166,9 +167,14 @@ CATALOG: list[dict[str, str]] = [
     {"symbol": "JPL.NS", "name": "Jio Platforms", "assetClass": "equity", "exchange": "NSE", "currency": "INR"},
     {"symbol": "LICI.NS", "name": "Life Insurance Corp of India", "assetClass": "equity", "exchange": "NSE", "currency": "INR"},
     {"symbol": "INFY.NS", "name": "Infosys", "assetClass": "equity", "exchange": "NSE", "currency": "INR"},
+    {"symbol": "SUNPHARMA.NS", "name": "Sun Pharmaceutical Industries", "assetClass": "equity", "exchange": "NSE", "currency": "INR"},
     {"symbol": "688041.SS", "name": "Hygon Information Technology", "assetClass": "equity", "exchange": "SSE", "currency": "CNY"},
+    {"symbol": "688235.SS", "name": "BeOne Medicines", "assetClass": "equity", "exchange": "SSE", "currency": "CNY"},
     {"symbol": "NSE.BO", "name": "National Stock Exchange of India", "assetClass": "equity", "exchange": "BSE", "currency": "INR"},
     {"symbol": "009150.KS", "name": "Samsung Electro-Mechanics", "assetClass": "equity", "exchange": "KRX", "currency": "KRW"},
+    {"symbol": "005380.KS", "name": "Hyundai Motor", "assetClass": "equity", "exchange": "KRX", "currency": "KRW"},
+    {"symbol": "SREN.SW", "name": "Swiss Re", "assetClass": "equity", "exchange": "SIX", "currency": "CHF"},
+    {"symbol": "BIP", "name": "Brookfield Infrastructure Partners", "assetClass": "equity", "exchange": "NYSE", "currency": "USD"},
     {"symbol": "CVE.TO", "name": "Cenovus Energy", "assetClass": "equity", "exchange": "TSX", "currency": "CAD"},
     {"symbol": "RWE.DE", "name": "RWE", "assetClass": "equity", "exchange": "XETRA", "currency": "EUR"},
     {"symbol": "WPM.TO", "name": "Wheaton Precious Metals", "assetClass": "equity", "exchange": "TSX", "currency": "CAD"},
@@ -354,31 +360,63 @@ def exchange_for(symbol: str, hinted: str | None = None) -> str:
     return row["exchange"] if row else ""
 
 
+# Suffix -> Bloomberg exchange code for cash listings on the book.
+_SUFFIX_EXCHANGE = {
+    "HK": "HK",
+    "L": "LN",
+    "AS": "NA",
+    "DE": "GR",
+    "PA": "FP",
+    "T": "JP",
+    "SS": "CG",
+    "SZ": "CS",
+    "NS": "IN",
+    "BO": "IB",
+    "TO": "CT",
+    "SW": "SE",
+    "AX": "AU",
+    "TW": "TT",
+    "KS": "KP",
+    "KQ": "KQ",
+    "MI": "IM",
+    "SR": "AB",
+    "MC": "SM",
+    "SI": "SP",
+    "ST": "SS",
+    "BR": "BB",
+    "SA": "BS",
+    "MX": "MM",
+    "CO": "DC",
+    "F": "GF",
+    "OL": "NO",
+    "VN": "VN",
+    "AE": "DH",
+    "BK": "TB",
+    "VI": "AV",
+    "HE": "FH",
+}
+
+
 def bloomberg_label(symbol: str) -> str:
     asset = classify(symbol)
-    if symbol.endswith(".HK"):
-        core = symbol[:-3].lstrip("0") or "0"
-        return f"{core} HK"
-    if symbol.endswith(".L"):
-        return f"{symbol[:-2]} LN"
-    if symbol.endswith(".AS"):
-        return f"{symbol[:-3]} NA"
-    if symbol.endswith(".DE"):
-        return f"{symbol[:-3]} GR"
-    if symbol.endswith(".PA"):
-        return f"{symbol[:-3]} FP"
-    if symbol.endswith(".T"):
-        return f"{symbol[:-2]} JP"
-    if symbol.startswith("^"):
-        return f"{symbol[1:]} Index"
+    if symbol in set(ASIA_INDEX_SYMBOLS) or symbol.startswith("^") or asset == "index":
+        core = symbol[1:] if symbol.startswith("^") else symbol
+        return f"{core} Index"
     if symbol.endswith("=X"):
         return f"{symbol[:-2]} Curncy"
     if symbol.endswith("=F"):
         return f"{symbol[:-2]} Comdty"
     if symbol.endswith("-USD"):
         return f"{symbol[:-4]} Curncy"
-    if asset == "index":
-        return f"{symbol} Index"
+    if asset in {"fx", "future", "crypto", "rate", "commodity"}:
+        return f"{symbol} {asset.upper()}"
+    if "." in symbol:
+        root, suffix = symbol.rsplit(".", 1)
+        code = _SUFFIX_EXCHANGE.get(suffix)
+        if code:
+            if suffix == "HK":
+                root = root.lstrip("0") or "0"
+            return f"{root} {code}"
     return f"{symbol} US"
 
 

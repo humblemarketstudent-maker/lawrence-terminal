@@ -50,6 +50,7 @@ export function HelpDialog() {
     ["R", "Force-refresh feeds"],
     ["Esc", "Close the reader, brief, or help"],
     ["?", "Show this card"],
+    ["PgDn PgUp", "Next or previous symbol in the visible watchlist, using the current Find filter and sort"],
     ["Find", "Watchlist Find: type a ticker or name, arrows move, Enter opens, Esc clears"],
     ["Sort", "Watchlist headers sort ticker, last, change, volume, and market cap. Cap sorts in USD. The printed cap is in the quote currency. Book restores list order."],
     ["CSV", "Watchlist CSV exports the rows on screen, including a filtered Find."],

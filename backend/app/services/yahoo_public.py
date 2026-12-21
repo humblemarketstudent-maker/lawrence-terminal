@@ -208,6 +208,32 @@ def attach_market_cap(quote: Quote, cap: float | None) -> Quote:
     return quote.model_copy(update={"marketCap": cap})
 
 
+def resolve_market_cap(page_cap: float | None, info_cap: float | None) -> float | None:
+    """The quote-page headline wins. Otherwise keep this symbol's own Yahoo cap.
+
+    `info_cap` is yfinance `info` or `fast_info` for the same symbol (shares ×
+    last price when quoteSummary omits marketCap). It is not a peer's cap.
+    """
+    if page_cap is not None and page_cap > 0:
+        return float(page_cap)
+    if info_cap is not None and info_cap > 0:
+        return float(info_cap)
+    return None
+
+
+def cap_cache_value(page_loaded: bool, page_cap: float | None, info_cap: float | None, existing: object) -> object:
+    """A published page cap replaces anything already cached. An info cap does not."""
+    if page_loaded and page_cap is not None and page_cap > 0:
+        return {"source": "page", "cap": float(page_cap)}
+    if isinstance(existing, dict) and existing.get("source") == "page" and (existing.get("cap") or 0) > 0:
+        return existing
+    if info_cap is not None and info_cap > 0:
+        return {"source": "info", "cap": float(info_cap)}
+    if page_loaded:
+        return {"source": "page", "cap": 0}
+    return existing
+
+
 def parse_quote_page(html: str | None, symbol: str | None = None) -> dict:
     """Sector, description, and valuation fields embedded in the public quote page."""
     if not html:
