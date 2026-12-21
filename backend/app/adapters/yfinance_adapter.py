@@ -469,8 +469,15 @@ def download_quote_page_market_cap(symbol: str) -> tuple[bool, float | None]:
     return True, market_cap_from_quote_page(html, symbol)
 
 
+def fast_cap_allowed(symbol: str) -> bool:
+    """London .L quotes are in pence. fast_info can treat that print as pounds."""
+    return not symbol.upper().endswith(".L")
+
+
 def yahoo_fast_market_cap(symbol: str) -> float | None:
     """This symbol's own Yahoo cap from fast_info (shares × last price). None if absent."""
+    if not fast_cap_allowed(symbol):
+        return None
     import yfinance as yf
 
     try:

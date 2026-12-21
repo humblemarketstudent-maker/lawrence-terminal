@@ -69,14 +69,15 @@ const DEFAULT_WATCHLIST = [
     "ROST", "DELTA.BK", "KMB", "BE", "LITE", "6981.T", "LNG", "NDAQ",
     "CAH", "373220.KS", "NU", "TEL", "601166.SS", "EW", "7182.T", "WPM.TO",
     "PSA", "CSL.AX", "002371.SZ", "NUE", "FAST", "DB1.DE", "CMI", "UCB.VI",
-    "HO.PA", "600030.SS", "NWG.L", "2388.HK", "1211.SR", "COHR", "MPLX", "D",
-    "1180.SR", "BAYN.DE", "CRH", "GWO.TO", "DBK.DE", "LONN.SW", "LICI.NS", "0388.HK",
-    "KEYS", "002475.SZ", "ABX.TO", "NDA-FI.HE", "OKE", "BDX", "SUNPHARMA.NS", "MQG.AX",
-    "009150.KS", "AFL", "KOTAKBANK.NS", "MET", "IDXX", "O", "HINDUNILVR.NS", "AME",
-    "L.TO", "DGE.L", "ATD.TO", "0981.HK", "MDLN", "PCAR", "IMO.TO", "7010.SR",
-    "HONA", "NA.TO", "WES.AX", "DAL", "2881.TW", "3690.HK", "GRMN", "SHL.DE",
-    "EOAN.DE", "Z74.SI", "A", "HUM", "600000.SS", "GLE.PA", "STAN.L", "RBLX",
-    "CCEP.L", "0728.HK", "SRE", "7741.T", "VMRK", "TFC", "OXY", "XEL",
+    "HO.PA", "600030.SS", "NWG.L", "2388.HK", "1211.SR", "005380.KS", "COHR", "MPLX",
+    "D", "1180.SR", "BAYN.DE", "CRH", "GWO.TO", "DBK.DE", "LONN.SW", "LICI.NS",
+    "0388.HK", "KEYS", "002475.SZ", "ABX.TO", "NDA-FI.HE", "OKE", "BDX", "SUNPHARMA.NS",
+    "MQG.AX", "009150.KS", "AFL", "KOTAKBANK.NS", "MET", "IDXX", "O", "HINDUNILVR.NS",
+    "AME", "L.TO", "DGE.L", "ATD.TO", "0981.HK", "MDLN", "PCAR", "IMO.TO",
+    "7010.SR", "HONA", "NA.TO", "WES.AX", "DAL", "BIP", "2881.TW", "3690.HK",
+    "GRMN", "SHL.DE", "EOAN.DE", "Z74.SI", "A", "HUM", "600000.SS", "GLE.PA",
+    "STAN.L", "RBLX", "CCEP.L", "0728.HK", "SRE", "7741.T", "VMRK", "TFC",
+    "OXY", "SREN.SW", "XEL",
     "^302000-USD-STRD", "^899903-USD-STRD", "^899800-USD-STRD", "^SPASIA50", "^DJAT", "^N225", "^AXJO", "^AORD",
     "^AXKO", "^NZ50", "000001.SS", "399001.SZ", "000300.SS", "399006.SZ", "000688.SS", "000905.SS",
     "^HSCE", "^HSI", "HSTECH.HK", "^KS11", "^KQ11", "^KS200", "^TWII", "^STI",
@@ -84,7 +85,7 @@ const DEFAULT_WATCHLIST = [
     "^CRSLDX",
 ];
 const STORAGE = "apex-terminal-v1";
-const BOOK_VERSION = "2026-12-21";
+const BOOK_VERSION = "2026-12-21b";
 
 type WatchDensity = "compact" | "full";
 export type WatchSortKey = "book" | "label" | "last" | "change" | "volume" | "cap";
@@ -138,7 +139,7 @@ function loadPrefs(): Prefs {
       const raw = localStorage.getItem(STORAGE);
       if (!raw) return base;
       const parsed = JSON.parse(raw) as Partial<Prefs>;
-      // Hard-refresh a tab stuck on an old bundle so bookVersion 2026-12-21 replaces the cached watchlist.
+      // Hard-refresh a tab stuck on an old bundle so bookVersion 2026-12-21b replaces the cached watchlist.
       const staleBook = parsed.bookVersion !== BOOK_VERSION;
       return {
         ...base,

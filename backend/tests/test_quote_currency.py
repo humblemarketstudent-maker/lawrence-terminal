@@ -87,6 +87,15 @@ def test_page_cap_replaces_a_half_size_info_cap_and_is_not_replaced_later():
     assert cap_cache_value(True, None, half, stored) == stored
 
 
+def test_london_fast_info_is_not_used_as_a_market_cap_fallback():
+    from app.adapters.yfinance_adapter import fast_cap_allowed, yahoo_fast_market_cap
+
+    assert fast_cap_allowed("HSBA.L") is False
+    assert yahoo_fast_market_cap("HSBA.L") is None
+    assert fast_cap_allowed("AAPL") is True
+    assert fast_cap_allowed("SAN.MC") is True
+
+
 def test_exchange_suffixes_are_not_labeled_us():
     assert bloomberg_label("LICI.NS") == "LICI IN"
     assert bloomberg_label("600519.SS") == "600519 CG"
