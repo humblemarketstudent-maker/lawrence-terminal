@@ -510,8 +510,52 @@ export interface CotBoard {
   note: string;
 }
 
-export type FuncCode = "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO";
+export interface IndexMonitorRow {
+  symbol: string;
+  name: string;
+  region: string;
+  currency: string;
+  price: number | null;
+  change: number | null;
+  changePct: number | null;
+  previousClose: number | null;
+  status: "ok" | "unavailable" | "pending";
+  reason: string | null;
+}
+
+export interface IndexMonitorBoard {
+  rows: IndexMonitorRow[];
+  omitted: Array<{ symbol: string; reason: string }>;
+  note: string;
+}
+
+export interface OptionContract {
+  contract: string | null;
+  side: "call" | "put";
+  strike: number;
+  last: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume: number | null;
+  openInterest: number | null;
+  impliedVolatility: number | null;
+  inTheMoney: boolean | null;
+}
+
+export interface OptionChainBoard {
+  symbol: string;
+  available: boolean;
+  expiry: string | null;
+  expiries: string[];
+  underlying: number | null;
+  calls: OptionContract[];
+  puts: OptionContract[];
+  reason: string | null;
+  note: string;
+}
+
+export type FuncCode = "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "ANR" | "ECO" | "WMI" | "OMON";
 export type MarketCode = "CB" | "COT";
 export type LayoutMode = 1 | 2 | 3 | 4;
-export type NewsSource = "ALL" | "REUTERS" | "BLOOMBERG" | "WSJ" | "YAHOO";
+export type NewsSource = "ALL" | "REUTERS" | "BLOOMBERG" | "WSJ" | "YAHOO" | "NIKKEI" | "SCMP" | "RTHK" | "HKMA" | "FT";
 export type NewsAsset = "ALL" | "Equities" | "Macro/Rates" | "Asia/EM" | "Tech" | "Energy";

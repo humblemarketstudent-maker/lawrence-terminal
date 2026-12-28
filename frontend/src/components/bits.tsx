@@ -7,12 +7,14 @@ export function PanelFrame({
   title,
   extra,
   right,
+  toolbar,
   children,
 }: {
   code?: string;
   title: string;
   extra?: ReactNode;
   right?: ReactNode;
+  toolbar?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -23,6 +25,7 @@ export function PanelFrame({
         {extra}
         <div className="ml-auto flex items-center gap-2">{right}</div>
       </header>
+      {toolbar ? <div className="shrink-0 border-b border-border bg-panel">{toolbar}</div> : null}
       <div className="relative min-h-0 flex-1 overflow-auto">{children}</div>
     </section>
   );

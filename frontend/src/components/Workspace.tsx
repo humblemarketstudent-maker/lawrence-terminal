@@ -6,8 +6,10 @@ import { ChartPanel } from "./ChartPanel.tsx";
 import { EcoPanel } from "./EcoPanel.tsx";
 import { Financials } from "./Financials.tsx";
 import { NewsWire } from "./NewsWire.tsx";
+import { OptionsChain } from "./OptionsChain.tsx";
 import { TearSheet } from "./TearSheet.tsx";
 import { Watchlist } from "./Watchlist.tsx";
+import { WorldIndexMonitor } from "./WorldIndexMonitor.tsx";
 
 class PanelError extends Component<{ name: string; children: ReactNode }, { message: string | null }> {
   state = { message: null as string | null };
@@ -34,6 +36,8 @@ function Main() {
     if (func === "DVD") return <DividendsPanel />;
     if (func === "EE") return <EstimatesPanel />;
     if (func === "ANR") return <AnalystPanel />;
+    if (func === "OMON") return <OptionsChain />;
+    if (func === "WMI") return <WorldIndexMonitor />;
     return <TearSheet />;
   })();
   return <PanelError name={func}>{panel}</PanelError>;
@@ -111,7 +115,7 @@ export function Workspace() {
         <Separator className="h-1" />
         <Panel id="bottom" defaultSize="42%" minSize="22%" className="h-full min-h-0">
           <Group orientation="horizontal" className="h-full" style={{ height: "100%" }} id="layout-4-bottom">
-            <Panel id="news" defaultSize="50%" minSize="24%" className="h-full min-h-0"><NewsWire mode="rail" /></Panel>
+            <Panel id="news" defaultSize="50%" minSize="32%" className="h-full min-h-0"><NewsWire mode="rail" /></Panel>
             <Separator className="w-1" />
             <Panel id="secondary" defaultSize="50%" minSize="24%" className="h-full min-h-0"><Secondary /></Panel>
           </Group>
@@ -125,7 +129,7 @@ export function Workspace() {
       <Separator className="w-1" />
       <Panel id="main" defaultSize="54%" minSize="34%" className="h-full min-h-0"><Main /></Panel>
       <Separator className="w-1" />
-      <Panel id="rail" defaultSize="24%" minSize="16%" className="h-full min-h-0">
+      <Panel id="rail" defaultSize="28%" minSize="22%" className="h-full min-h-0">
         {func === "N" ? <TearSheet /> : <NewsWire mode="rail" />}
       </Panel>
     </Group>

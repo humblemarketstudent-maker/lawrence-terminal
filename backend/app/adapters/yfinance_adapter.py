@@ -552,6 +552,38 @@ def download_fundamentals(symbol: str) -> dict:
     }
 
 
+def _option_rows(frame) -> list[dict]:
+    if frame is None or getattr(frame, "empty", True):
+        return []
+    rows = []
+    for record in frame.to_dict(orient="records"):
+        rows.append(record)
+    return rows
+
+
+def download_option_chain(symbol: str, expiry: str | None = None) -> dict | None:
+    """Full public chain for one expiry. Returns None when Yahoo lists no options."""
+    import yfinance as yf
+
+    ticker = yf.Ticker(symbol)
+    expiries = [str(item) for item in (ticker.options or [])]
+    if not expiries:
+        return None
+    chosen = expiry if expiry in expiries else expiries[0]
+    chain = ticker.option_chain(chosen)
+    calls = _option_rows(getattr(chain, "calls", None))
+    puts = _option_rows(getattr(chain, "puts", None))
+    if not calls and not puts:
+        return None
+    return {
+        "expiry": chosen,
+        "expiries": expiries,
+        "calls": calls,
+        "puts": puts,
+        "underlying": None,
+    }
+
+
 def download_options(symbol: str, spot: float | None) -> dict | None:
     import yfinance as yf
 

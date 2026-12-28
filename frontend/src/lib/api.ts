@@ -1,4 +1,4 @@
-import type { Bootstrap, Brief, CentralBankBoard, CotBoard, DashboardBoard, EcoBoard, History, NewsItem, Quote, ResearchBoard, SearchHit, Section, SymbolBundle } from "../types.ts";
+import type { Bootstrap, Brief, CentralBankBoard, CotBoard, DashboardBoard, EcoBoard, History, IndexMonitorBoard, NewsItem, OptionChainBoard, Quote, ResearchBoard, SearchHit, Section, SymbolBundle } from "../types.ts";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -40,6 +40,9 @@ export const api = {
   history: (symbol: string, range: string) =>
     getJSON<Section<History>>(`/api/history/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}`),
   news: (symbol?: string) => getJSON<Section<NewsItem[]>>(`/api/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`),
+  indices: () => getJSON<Section<IndexMonitorBoard>>("/api/indices"),
+  options: (symbol: string, expiry?: string) =>
+    getJSON<Section<OptionChainBoard>>(`/api/options/${encodeURIComponent(symbol)}${expiry ? `?expiry=${encodeURIComponent(expiry)}` : ""}`),
   dashboard: () => getJSON<Section<DashboardBoard>>("/api/dashboard"),
   eco: () => getJSON<Section<EcoBoard>>("/api/eco"),
   cb: () => getJSON<Section<CentralBankBoard>>("/api/cb"),

@@ -400,6 +400,65 @@ class NewsSection(BaseModel):
     meta: Meta
 
 
+class IndexMonitorRow(BaseModel):
+    symbol: str
+    name: str
+    region: str
+    currency: str
+    price: float | None = None
+    change: float | None = None
+    changePct: float | None = None
+    previousClose: float | None = None
+    status: Literal["ok", "unavailable", "pending"] = "pending"
+    reason: str | None = None
+
+
+class IndexOmitted(BaseModel):
+    symbol: str
+    reason: str
+
+
+class IndexMonitorBoard(BaseModel):
+    rows: list[IndexMonitorRow]
+    omitted: list[IndexOmitted] = Field(default_factory=list)
+    note: str
+
+
+class IndexMonitorSection(BaseModel):
+    data: IndexMonitorBoard
+    meta: Meta
+
+
+class OptionContract(BaseModel):
+    contract: str | None = None
+    side: Literal["call", "put"]
+    strike: float
+    last: float | None = None
+    bid: float | None = None
+    ask: float | None = None
+    volume: float | None = None
+    openInterest: float | None = None
+    impliedVolatility: float | None = None
+    inTheMoney: bool | None = None
+
+
+class OptionChainBoard(BaseModel):
+    symbol: str
+    available: bool
+    expiry: str | None = None
+    expiries: list[str] = Field(default_factory=list)
+    underlying: float | None = None
+    calls: list[OptionContract] = Field(default_factory=list)
+    puts: list[OptionContract] = Field(default_factory=list)
+    reason: str | None = None
+    note: str
+
+
+class OptionChainSection(BaseModel):
+    data: OptionChainBoard
+    meta: Meta
+
+
 class FilingsSection(BaseModel):
     data: list[Filing]
     meta: Meta

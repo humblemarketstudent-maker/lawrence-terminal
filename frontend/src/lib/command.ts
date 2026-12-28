@@ -1,7 +1,7 @@
 import type { FuncCode, MarketCode } from "../types.ts";
 
-export const TICKER_FUNCS = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR"] as const;
-export const GLOBAL_FUNCS = ["ECO", "BRIEF"] as const;
+export const TICKER_FUNCS = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR", "OMON"] as const;
+export const GLOBAL_FUNCS = ["ECO", "WMI", "BRIEF"] as const;
 export const MARKET_FUNCS = ["CB", "COT"] as const;
 export const ALL_FUNCS = [...TICKER_FUNCS, ...GLOBAL_FUNCS, ...MARKET_FUNCS] as const;
 
@@ -32,7 +32,7 @@ export function parseCommand(input: string): ParsedCommand | { error: string } {
     return { func: "DES", symbol: rest };
   }
   if (!(ALL_FUNCS as readonly string[]).includes(func)) {
-    return { error: "Unknown function. Use DES, GP, FA, N, DVD, EE, ANR, ECO, BRIEF, CB, or COT." };
+    return { error: "Unknown function. Use DES, GP, FA, N, DVD, EE, ANR, OMON, ECO, WMI, BRIEF, CB, or COT." };
   }
   if ((MARKET_FUNCS as readonly string[]).includes(func)) {
     return { func: func as MarketCode, symbol: null };
@@ -54,6 +54,9 @@ export const EXAMPLES = [
   "AAPL US <DVD>",
   "AAPL US <EE>",
   "AAPL US <ANR>",
+  "AAPL US <OMON>",
+  "700 <OMON>",
+  "<WMI>",
   "NVDA US <GP>",
   "0700 HK <DES>",
   "MSFT US <FA>",
@@ -71,7 +74,9 @@ export const FUNC_HINT: Record<string, string> = {
   DVD: "Dividends",
   EE: "Earnings estimates",
   ANR: "Analyst recommendations",
+  OMON: "Options chain",
   ECO: "Economic calendar",
+  WMI: "World index monitor",
   BRIEF: "Morning note",
   CB: "Central bank policy",
   COT: "CFTC positioning",

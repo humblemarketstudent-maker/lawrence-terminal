@@ -265,16 +265,19 @@ def _decorate_news(raw_items: list[dict], sample: bool) -> list[NewsItem]:
         source = _detect_source(original, str(row.get("url") or ""), str(row.get("source") or "WIRE").upper())
         scored = score_text(f"{headline} {summary}")
         tickers = _tickers_in(f"{headline} {summary}")
-        published = str(row.get("publishedAt") or iso())
-        try:
-            moment = datetime.fromisoformat(published.replace("Z", "+00:00"))
-            if moment.tzinfo is None:
-                moment = moment.replace(tzinfo=timezone.utc)
-        except ValueError:
-            moment = utcnow()
-            published = iso(moment)
-        age = (utcnow() - moment).total_seconds()
-        breaking = "breaking" in headline.lower() or (0 <= age <= 45 * 60)
+        published = str(row.get("publishedAt") or "")
+        moment = None
+        if published:
+            try:
+                moment = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=timezone.utc)
+                published = moment.isoformat()
+            except ValueError:
+                published = ""
+                moment = None
+        age = (utcnow() - moment).total_seconds() if moment else None
+        breaking = "breaking" in headline.lower() or (age is not None and 0 <= age <= 45 * 60)
         items.append(
             NewsItem(
                 id=stable_id(source, headline),
@@ -292,13 +295,26 @@ def _decorate_news(raw_items: list[dict], sample: bool) -> list[NewsItem]:
                 sample=sample,
             )
         )
-    items.sort(key=lambda item: item.publishedAt, reverse=True)
-    return _dedup(items)[:80]
+    items.sort(key=lambda item: item.publishedAt or "", reverse=True)
+    return _dedup(items)[:160]
 
 
 def _clean_headline(title: str) -> str:
     text = clean_text(title, 280)
-    for suffix in ("Reuters", "Bloomberg", "Bloomberg.com", "WSJ", "Wall Street Journal", "Yahoo Finance", "Yahoo"):
+    for suffix in (
+        "Reuters",
+        "Bloomberg",
+        "Bloomberg.com",
+        "WSJ",
+        "Wall Street Journal",
+        "Yahoo Finance",
+        "Yahoo",
+        "Nikkei Asia",
+        "South China Morning Post",
+        "RTHK",
+        "Hong Kong Monetary Authority",
+        "Financial Times",
+    ):
         tail = f" - {suffix}"
         if text.lower().endswith(tail.lower()):
             text = text[: -len(tail)].strip()
@@ -315,7 +331,19 @@ def _detect_source(headline: str, url: str, fallback: str) -> str:
         return "WSJ"
     if "finance.yahoo.com" in blob or "yahoo finance" in blob or " - yahoo" in blob:
         return "YAHOO"
-    if fallback in {"REUTERS", "BLOOMBERG", "WSJ", "YAHOO"}:
+    if "asia.nikkei.com" in blob or "nikkei.com" in blob or " - nikkei asia" in blob:
+        return "NIKKEI"
+    if "scmp.com" in blob or "south china morning post" in blob:
+        return "SCMP"
+    if "rthk.hk" in blob or blob.rstrip().endswith("rthk"):
+        return "RTHK"
+    if "hkma.gov.hk" in blob or "hong kong monetary authority" in blob:
+        return "HKMA"
+    if "ft.com" in blob or "financial times" in blob or " - ft" in blob:
+        return "FT"
+    if fallback in {"REUTERS", "BLOOMBERG", "WSJ", "YAHOO", "NIKKEI", "SCMP", "RTHK", "HKMA", "FT"}:
+        return fallback
+    if fallback and fallback != "WIRE":
         return fallback
     return "WIRE"
 

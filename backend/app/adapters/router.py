@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 from app.adapters.keyed import keyed_adapter
-from app.adapters.yfinance_adapter import download_fundamentals, download_history, download_options, download_quotes, executor
+from app.adapters.yfinance_adapter import download_fundamentals, download_history, download_option_chain, download_options, download_quotes, executor
 from app.config import Settings
 from app.schemas import Quote
 
@@ -75,4 +75,11 @@ class MarketRouter:
             return await self._run(lambda: download_options(symbol, spot), 12)
         except Exception as exc:
             log.info("options %s skipped: %s", symbol, exc)
+            return None
+
+    async def get_option_chain(self, symbol: str, expiry: str | None = None) -> dict | None:
+        try:
+            return await self._run(lambda: download_option_chain(symbol, expiry), 18)
+        except Exception as exc:
+            log.info("option chain %s skipped: %s", symbol, exc)
             return None
