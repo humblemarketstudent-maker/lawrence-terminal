@@ -14,7 +14,7 @@ function StatusBar() {
   const { layout, setLayout, linked, setLinked, quoteMeta, newsMeta, providers, banner, loading, symbol, func, activeQuote } = useTerminal();
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border px-2 text-[10px] text-dim">
-      <span className="text-amber">{symbol}</span>
+      <span className="text-amber" data-testid="active-symbol">{symbol}</span>
       <span>&lt;{func}&gt;</span>
       <span>{activeQuote ? formatPrice(activeQuote.price, activeQuote.assetClass) : "—"}</span>
       <span data-testid="quote-state" title={activeQuote?.asOf ? stamp(activeQuote.asOf) : ""}>
@@ -37,7 +37,7 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · F2-F9 functions · CB COT below · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F9 functions · CB COT below · 1-4 layout · PgDn/PgUp watchlist · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );
@@ -55,7 +55,7 @@ const FUNCTION_KEYS: Record<string, "DES" | "GP" | "FA" | "N" | "DVD" | "EE" | "
 };
 
 function Hotkeys() {
-  const { setLayout, setFunc, refresh, focusCommand, setHelpOpen, setBriefOpen, setActiveNews } = useTerminal();
+  const { setLayout, setFunc, refresh, focusCommand, setHelpOpen, setBriefOpen, setActiveNews, stepWatchlist } = useTerminal();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -84,11 +84,14 @@ function Hotkeys() {
         setLayout(Number(event.key) as 1 | 2 | 3 | 4);
       } else if (event.key === "?") {
         setHelpOpen(true);
+      } else if ((event.key === "PageDown" || event.key === "PageUp") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        stepWatchlist(event.key === "PageDown" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusCommand, refresh, setActiveNews, setBriefOpen, setFunc, setHelpOpen, setLayout]);
+  }, [focusCommand, refresh, setActiveNews, setBriefOpen, setFunc, setHelpOpen, setLayout, stepWatchlist]);
   return null;
 }
 

@@ -102,6 +102,11 @@ export function TearSheet() {
   const weekLow = profile.week52Low ?? liveQuote?.week52Low ?? activeQuote?.week52Low ?? null;
   const weekHigh = profile.week52High ?? liveQuote?.week52High ?? activeQuote?.week52High ?? null;
   const weekPos = rangePosition(price, weekLow, weekHigh);
+  const previousClose = liveQuote?.previousClose ?? activeQuote?.previousClose ?? null;
+  const dayOpen = liveQuote?.open ?? activeQuote?.open ?? null;
+  const dayHigh = liveQuote?.high ?? activeQuote?.high ?? null;
+  const dayLow = liveQuote?.low ?? activeQuote?.low ?? null;
+  const dayPos = rangePosition(price, dayLow, dayHigh);
   const events = profile.eventsStatus === "ok"
     ? profile.events.map((event) => [event.label, event.date, event.detail].filter(Boolean).join(" ")).join(" · ")
     : profile.eventsStatus === "unavailable"
@@ -120,6 +125,10 @@ export function TearSheet() {
             <Field label="Last" value={formatPrice(price, profile.assetClass)} />
             <Field label="Change" value={formatPct(changePct, 2)} tone={toneOf(changePct)} />
             <Field label="Turnover USD" value={turnover.text} title={turnover.title} />
+            <Field label="Prev close" value={formatPrice(previousClose, profile.assetClass)} />
+            <Field label="Open" value={formatPrice(dayOpen, profile.assetClass)} />
+            <Field label="Day high" value={formatPrice(dayHigh, profile.assetClass)} />
+            <Field label="Day low" value={formatPrice(dayLow, profile.assetClass)} />
             <Field label="52w high" value={formatPrice(profile.week52High, profile.assetClass)} />
             <Field label="52w low" value={formatPrice(profile.week52Low, profile.assetClass)} />
             <Field label="Fwd P/E" value={profile.forwardPE == null ? "—" : `${profile.forwardPE.toFixed(2)}x`} />
@@ -138,14 +147,26 @@ export function TearSheet() {
               title={(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio) != null ? `${(liveQuote?.volumeRatio ?? activeQuote?.volumeRatio)?.toFixed(2)}x vs 30d` : undefined}
             />
           </div>
-          <div className="border border-border px-2 py-1.5" data-testid="range-52w">
-            <div className="mb-1 flex items-baseline justify-between text-[9px] uppercase tracking-wide text-dim">
-              <span>52-week range</span>
-              <span>{weekPos == null ? "—" : `${Math.round(weekPos * 100)}%`}</span>
+          <div className="grid gap-2 sm:grid-cols-2" data-testid="day-snapshot">
+            <div className="border border-border px-2 py-1.5" data-testid="range-day">
+              <div className="mb-1 flex items-baseline justify-between text-[9px] uppercase tracking-wide text-dim">
+                <span>Day range</span>
+                <span>{dayPos == null ? "—" : `${Math.round(dayPos * 100)}%`}</span>
+              </div>
+              <RangeTrack label="D" low={dayLow} high={dayHigh} price={price} />
+              <div className="mt-1 text-[10px] text-muted">
+                {dayLow == null || dayHigh == null ? "—" : `${formatPrice(dayLow, profile.assetClass)} – ${formatPrice(dayHigh, profile.assetClass)}`}
+              </div>
             </div>
-            <RangeTrack label="52" low={weekLow} high={weekHigh} price={price} />
-            <div className="mt-1 text-[10px] text-muted">
-              {weekLow == null || weekHigh == null ? "—" : `${formatPrice(weekLow, profile.assetClass)} – ${formatPrice(weekHigh, profile.assetClass)}`}
+            <div className="border border-border px-2 py-1.5" data-testid="range-52w">
+              <div className="mb-1 flex items-baseline justify-between text-[9px] uppercase tracking-wide text-dim">
+                <span>52-week range</span>
+                <span>{weekPos == null ? "—" : `${Math.round(weekPos * 100)}%`}</span>
+              </div>
+              <RangeTrack label="52" low={weekLow} high={weekHigh} price={price} />
+              <div className="mt-1 text-[10px] text-muted">
+                {weekLow == null || weekHigh == null ? "—" : `${formatPrice(weekLow, profile.assetClass)} – ${formatPrice(weekHigh, profile.assetClass)}`}
+              </div>
             </div>
           </div>
           <div className="border border-border px-2 py-1.5 text-[12px]" title={profile.eventsReason ?? ""}>

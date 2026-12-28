@@ -31,7 +31,7 @@ export function EcoPanel() {
   });
   return (
     <PanelFrame code="ECO" title="Economic calendar" right={<SourcePill meta={ecoMeta} />}>
-      <div className="space-y-3 p-2">
+      <div className="space-y-3 p-2" data-testid="eco-panel">
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
           {(eco?.series ?? []).map((series) => (
             <div key={series.id} className="border border-border p-2">
@@ -46,7 +46,7 @@ export function EcoPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {["ALL", "US", "ASIA"].map((item) => (
-            <button key={item} type="button" onClick={() => setArea(item)} className={`px-2 py-1 text-[10px] ${area === item ? "bg-amber text-background" : "text-muted"}`}>
+            <button key={item} type="button" data-testid={item === "ASIA" ? "eco-asia-filter" : undefined} onClick={() => setArea(item)} className={`px-2 py-1 text-[10px] ${area === item ? "bg-amber text-background" : "text-muted"}`}>
               {item}
             </button>
           ))}
@@ -97,7 +97,7 @@ export function EcoPanel() {
             </tbody>
           </table>
         </div>
-        <p className="px-1 text-[10px] leading-relaxed text-dim">{eco?.note}</p>
+        <p className="px-1 text-[10px] leading-relaxed text-dim" data-testid="eco-note">{eco?.note}</p>
       </div>
     </PanelFrame>
   );
