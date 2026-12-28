@@ -17,7 +17,7 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 
 - Index names open an options view: expiries, calls, puts, strikes, and the prices HKEX actually printed.
 - Stock names show the cash quote and the HKEX stock-option chain when that public chain is listed.
-- Monthly and weekly expiries are listed together in date order. A weekly expiry is marked with a trailing `W`.
+- Monthly and weekly expiries are listed together in date order in an expiry dropdown. A weekly expiry is marked `Weekly` so it is distinct from a monthly.
 - For the selected expiry, a strike-versus-IV chart plots the implied volatility HKEX already printed on that chain. Calls and puts are separate series. A strike with no published IV is left off the chart.
 - If a public chain is missing, the screen says it is unavailable. Strikes, prices, implied volatility, and open interest are never invented.
 

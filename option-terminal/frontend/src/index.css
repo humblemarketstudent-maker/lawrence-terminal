@@ -47,6 +47,11 @@ select {
   font-family: inherit;
 }
 
+select option {
+  background: #131722;
+  color: #e6e8ee;
+}
+
 ::selection {
   background: rgba(255, 153, 0, 0.28);
   color: #fff;

@@ -313,25 +313,31 @@ export default function App() {
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className="text-[10px] uppercase tracking-[0.16em] text-amber">OMON · Options</span>
                   {desk.options.expiries.length ? (
-                    <div className="flex flex-wrap gap-1">
-                      {desk.options.expiries.map((item) => {
-                        const weekly = item.kind === "weekly";
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            title={weekly ? `Weekly expiry ${item.label}` : `Monthly expiry ${item.label}`}
-                            onClick={() => {
-                              setExpiry(item.id);
-                              void loadDesk(symbol, item.id);
-                            }}
-                            className={`border px-2 py-1 text-[11px] ${item.id === expiry ? "border-amber text-amber" : weekly ? "border-border text-foreground hover:text-amber" : "border-border text-muted hover:text-foreground"}`}
-                          >
-                            {item.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-muted">
+                      <span className="uppercase tracking-[0.14em] text-amber">Expiry</span>
+                      <select
+                        aria-label="Option expiry"
+                        value={expiry}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          setExpiry(next);
+                          void loadDesk(symbol, next);
+                        }}
+                        className="h-8 min-w-[180px] border border-border bg-background px-2 text-[12px] text-foreground outline-none focus:border-amber"
+                      >
+                        {desk.options.expiries.map((item) => {
+                          const weekly = item.kind === "weekly";
+                          const text = weekly
+                            ? `${item.label.replace(/\s+W$/i, "")} · Weekly`
+                            : `${item.label} · Monthly`;
+                          return (
+                            <option key={item.id} value={item.id}>
+                              {text}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
                   ) : null}
                   {desk.options.expiry?.kind === "weekly" ? (
                     <span className="text-[10px] uppercase tracking-[0.14em] text-amber">Weekly</span>
