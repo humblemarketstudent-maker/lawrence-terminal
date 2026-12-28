@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api } from "../lib/api.ts";
-import { parseCommand } from "../lib/command.ts";
+import { parseCommand, recentTicker } from "../lib/command.ts";
 import type {
   Brief,
   CompanyProfile,
@@ -97,7 +97,7 @@ function cleanRecents(value: unknown): string[] {
   const out: string[] = [];
   for (const item of value) {
     if (typeof item !== "string") continue;
-    const symbol = item.trim();
+    const symbol = recentTicker(item);
     if (!symbol || symbol.length > 24 || out.includes(symbol)) continue;
     out.push(symbol);
     if (out.length === 10) break;
@@ -282,7 +282,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const pushRecent = useCallback((next: string) => {
-    const symbolName = next.trim();
+    const symbolName = recentTicker(next);
     if (!symbolName) return;
     setRecents((current) => [symbolName, ...current.filter((item) => item !== symbolName)].slice(0, 10));
   }, []);

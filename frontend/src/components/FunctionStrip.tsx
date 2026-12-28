@@ -1,4 +1,5 @@
 import { useTerminal } from "../context/TerminalContext.tsx";
+import { recentTicker } from "../lib/command.ts";
 import type { FuncCode } from "../types.ts";
 
 const TABS: Array<{ code: FuncCode; key: string }> = [
@@ -10,7 +11,6 @@ const TABS: Array<{ code: FuncCode; key: string }> = [
   { code: "EE", key: "F7" },
   { code: "ANR", key: "F8" },
   { code: "OMON", key: "" },
-  { code: "WMI", key: "" },
 ];
 
 export function FunctionStrip() {
@@ -39,16 +39,20 @@ export function FunctionStrip() {
       {recents.length > 0 ? (
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden border-l border-border pl-2" data-testid="recents" aria-label="Recent symbols">
           <span className="shrink-0 text-[9px] uppercase tracking-[0.14em] text-dim">Recents</span>
-          {recents.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => selectTicker(item)}
-              className={`shrink-0 font-mono text-[11px] ${item === symbol ? "text-amber" : "text-muted hover:text-foreground"}`}
-            >
-              {item}
-            </button>
-          ))}
+          {recents.map((item) => {
+            const ticker = recentTicker(item);
+            if (!ticker) return null;
+            return (
+              <button
+                key={ticker}
+                type="button"
+                onClick={() => selectTicker(ticker)}
+                className={`shrink-0 font-mono text-[11px] ${ticker === symbol ? "text-amber" : "text-muted hover:text-foreground"}`}
+              >
+                {ticker}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
