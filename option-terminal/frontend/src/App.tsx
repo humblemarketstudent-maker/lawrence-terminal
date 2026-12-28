@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "./api.ts";
 import { formatChange, formatInt, formatIv, formatPct, formatPrice, hktClock, tone } from "./format.ts";
+import { IvSmileChart } from "./IvSmileChart.tsx";
 import type { Book, BookRow, ChainRow, Desk, OptionSide } from "./types.ts";
 
 const DEFAULT_ID = "HSI";
@@ -102,6 +103,7 @@ export default function App() {
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
   const putWrapRef = useRef<HTMLDivElement | null>(null);
   const scrolledKey = useRef<string>("");
+  const loadSeq = useRef(0);
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
 
   const loadBook = useCallback(async () => {
@@ -110,10 +112,12 @@ export default function App() {
   }, []);
 
   const loadDesk = useCallback(async (nextSymbol: string, nextExpiry?: string) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
       const payload = await api.desk(nextSymbol, nextExpiry);
+      if (seq !== loadSeq.current) return;
       setDesk(payload);
       setSymbol(payload.underlying.id);
       setExpiry(payload.options.expiry?.id ?? "");
@@ -121,9 +125,10 @@ export default function App() {
         ? `${payload.underlying.display} ${formatPrice(payload.quote.price)} · Option Terminal`
         : "Option Terminal";
     } catch {
+      if (seq !== loadSeq.current) return;
       setError("That code is not on the Option Terminal book, or the public feed did not respond.");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
 
@@ -348,7 +353,14 @@ export default function App() {
                     {desk.options.reason || "Hong Kong options chain is unavailable."}
                   </div>
                 ) : (
-                  <div className="min-h-0 flex-1 overflow-hidden">
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <IvSmileChart
+                      rows={desk.options.rows}
+                      expiryLabel={desk.options.expiry?.label ?? "Selected expiry"}
+                      spot={desk.quote.price}
+                      formatStrike={formatStrike}
+                    />
+                    <div className="min-h-0 flex-1 overflow-hidden">
                     {wide ? (
                       <div ref={tableWrapRef} className="h-full overflow-auto border border-border">
                       <table className="w-full min-w-[860px] border-collapse text-[11px]">
@@ -392,6 +404,7 @@ export default function App() {
                         <SideTable title="Puts" rows={desk.options.rows} side="put" atm={atm} formatStrike={formatStrike} atmRowRef={putAtmRowRef} wrapRef={putWrapRef} />
                       </div>
                     )}
+                    </div>
                   </div>
                 )}
                 <p className="mt-2 text-[11px] leading-relaxed text-dim">{desk.options.note}</p>
