@@ -17,9 +17,10 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 
 - Index names open an options view: expiries, calls, puts, strikes, and the prices HKEX actually printed.
 - Stock names show the cash quote and the HKEX stock-option chain when that public chain is listed.
+- Monthly and weekly expiries are listed together in date order. A weekly expiry is marked with a trailing `W`.
 - If a public chain is missing, the screen says it is unavailable. Strikes, prices, implied volatility, and open interest are never invented.
 
-Quotes and chains come from HKEX public delayed market-data widgets. Yahoo Finance is used only as a quote fallback. No API key is required. The page does not claim Bloomberg or Reuters data.
+Quotes and chains come from HKEX public delayed market-data widgets. Weekly contracts use the HKEX weekly HKATS codes (`HSIW`, `HHIW`, `HTIW`, `TCHW`, `ALBW`, `MIUW`, `METW`, `HKBW`). Yahoo Finance is used only as a quote fallback. No API key is required. The page does not claim Bloomberg or Reuters data.
 
 ## Run locally
 

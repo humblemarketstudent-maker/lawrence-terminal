@@ -307,22 +307,29 @@ export default function App() {
               <section className="flex min-h-0 flex-1 flex-col p-3">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className="text-[10px] uppercase tracking-[0.16em] text-amber">OMON · Options</span>
-                  {desk.options.available ? (
+                  {desk.options.expiries.length ? (
                     <div className="flex flex-wrap gap-1">
-                      {desk.options.expiries.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setExpiry(item.id);
-                            void loadDesk(symbol, item.id);
-                          }}
-                          className={`border px-2 py-1 text-[11px] ${item.id === expiry ? "border-amber text-amber" : "border-border text-muted hover:text-foreground"}`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
+                      {desk.options.expiries.map((item) => {
+                        const weekly = item.kind === "weekly";
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            title={weekly ? `Weekly expiry ${item.label}` : `Monthly expiry ${item.label}`}
+                            onClick={() => {
+                              setExpiry(item.id);
+                              void loadDesk(symbol, item.id);
+                            }}
+                            className={`border px-2 py-1 text-[11px] ${item.id === expiry ? "border-amber text-amber" : weekly ? "border-border text-foreground hover:text-amber" : "border-border text-muted hover:text-foreground"}`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
                     </div>
+                  ) : null}
+                  {desk.options.expiry?.kind === "weekly" ? (
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-amber">Weekly</span>
                   ) : null}
                   {desk.options.asOf ? <span className="text-[10px] text-dim">as of {desk.options.asOf}</span> : null}
                   {atm != null ? (
@@ -401,6 +408,7 @@ export default function App() {
         <span>&lt;OMON&gt;</span>
         <span>{desk?.quote.price != null ? formatPrice(desk.quote.price) : "—"}</span>
         <span>{desk?.options.available ? `${desk.options.rows.length} strikes` : "OPTIONS UNAVAILABLE"}</span>
+        <span>{desk?.options.expiry ? desk.options.expiry.label : "—"}</span>
         <span className="ml-auto">Public HKEX delayed data · not a dealing screen</span>
       </footer>
     </div>

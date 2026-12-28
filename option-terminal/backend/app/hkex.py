@@ -177,7 +177,7 @@ def stock_quote(code: str) -> dict[str, Any] | None:
     return _cache.set(key, payload, 20)
 
 
-def option_expiries(ats: str) -> list[dict[str, str]]:
+def _contract_expiries(ats: str) -> list[dict[str, str]]:
     key = f"exp:{ats}"
     cached = _cache.get(key)
     if cached is not None:
@@ -190,6 +190,15 @@ def option_expiries(ats: str) -> list[dict[str, str]]:
         if expiry_id:
             rows.append({"id": expiry_id, "label": label})
     return _cache.set(key, rows, 120)
+
+
+def option_expiries(ats: str) -> list[dict[str, str]]:
+    return _contract_expiries(ats)
+
+
+def weekly_option_expiries(ats: str) -> list[dict[str, str]]:
+    """Weekly contracts use the monthly HKATS code plus W, e.g. HSIW or TCHW."""
+    return _contract_expiries(f"{ats}W")
 
 
 def option_chain(ats: str, expiry_id: str) -> dict[str, Any]:

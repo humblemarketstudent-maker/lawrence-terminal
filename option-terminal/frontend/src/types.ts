@@ -52,6 +52,7 @@ export type ChainRow = {
 export type Expiry = {
   id: string;
   label: string;
+  kind?: "monthly" | "weekly";
 };
 
 export type OptionsBoard = {
