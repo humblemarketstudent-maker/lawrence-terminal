@@ -120,6 +120,10 @@ def test_cached_page_cap_is_attached_to_a_live_quote_that_omitted_it():
     desk.cache.set("q:AAPL", blank, 60)
     desk.cache.set("mcap:AAPL", 4921323159552, 21600)
     assert desk.best_quote("AAPL").marketCap == 4921323159552
+    half = blank.model_copy(update={"symbol": "LICI.NS", "marketCap": 2605899055104})
+    desk.cache.set("q:LICI.NS", half, 60)
+    desk.cache.set("mcap:LICI.NS", {"source": "page", "cap": 5211798110208}, 21600)
+    assert desk.best_quote("LICI.NS").marketCap == 5211798110208
     desk.cache.set("mcap:HSBA.L", 0, 21600)
     london = blank.model_copy(update={"symbol": "HSBA.L", "currency": "GBP", "marketCap": None})
     desk.cache.set("q:HSBA.L", london, 60)
