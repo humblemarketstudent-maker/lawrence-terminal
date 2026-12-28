@@ -45,6 +45,8 @@ export function HelpDialog() {
     ["F7", "EE earnings estimates"],
     ["F8", "ANR analyst recommendations"],
     ["F9", "ECO calendar, on the right of the command bar"],
+    ["OMON", "Options chain for the typed ticker. Bare Hong Kong codes such as 700 map to 0700.HK."],
+    ["WMI", "World cash equity index monitor across Asia and other regions"],
     ["CB COT", "Bottom panel: central banks, CFTC positioning. They do not change the company function."],
     ["1 2 3 4", "Switch workspace layout"],
     ["R", "Force-refresh feeds"],

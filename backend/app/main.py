@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.bars import RANGES
 from app.services.terminal import get_terminal
+from app.services.indices import index_symbols
 from app.symbols import normalize_symbol
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -154,6 +155,24 @@ async def news(symbol: str | None = None):
     key = normalize_symbol(symbol) if symbol else None
     terminal._kick("news" if not key else f"news:{key}", lambda: terminal.refresh_news(key))
     return terminal.news_section(key)
+
+
+@app.get("/api/indices")
+async def indices():
+    terminal = get_terminal()
+    terminal._kick("index-quotes", lambda: terminal.refresh_quotes(index_symbols()))
+    return terminal.indices_section()
+
+
+@app.get("/api/options/{symbol}")
+async def options_chain(symbol: str, expiry: str | None = None):
+    key = normalize_symbol(symbol)
+    if not key:
+        raise HTTPException(status_code=400, detail="symbol is required")
+    terminal = get_terminal()
+    terminal.hot.add(key)
+    terminal._kick(f"q:{key}", lambda: terminal.refresh_quotes([key]))
+    return await terminal.options_section(key, expiry)
 
 
 @app.get("/api/dashboard")

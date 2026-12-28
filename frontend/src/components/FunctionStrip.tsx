@@ -9,6 +9,8 @@ const TABS: Array<{ code: FuncCode; key: string }> = [
   { code: "DVD", key: "F6" },
   { code: "EE", key: "F7" },
   { code: "ANR", key: "F8" },
+  { code: "OMON", key: "" },
+  { code: "WMI", key: "" },
 ];
 
 export function FunctionStrip() {
@@ -29,7 +31,7 @@ export function FunctionStrip() {
               className={`px-1.5 font-mono text-[11px] ${active ? "text-amber" : "text-muted hover:text-foreground"}`}
             >
               {tab.code}
-              <span className="ml-1 text-[9px] text-dim">{tab.key}</span>
+              {tab.key ? <span className="ml-1 text-[9px] text-dim">{tab.key}</span> : null}
             </button>
           );
         })}

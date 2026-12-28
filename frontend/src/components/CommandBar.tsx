@@ -205,7 +205,7 @@ export function CommandBar() {
         </Button>
       </div>
       <div className="flex h-5 items-center px-3 text-[10px] text-dim">
-        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP · FA · N · DVD · EE · ANR · ECO on the right · CB COT in the bottom panel · / to focus</span>}
+        {error ? <span className="text-down">{error}</span> : <span>Type a ticker and Enter for the tear sheet · DES · GP · FA · N · DVD · EE · ANR · OMON · WMI · ECO on the right · CB COT in the bottom panel · / to focus</span>}
         {refreshing ? <span className="ml-auto text-amber">REFRESH</span> : null}
       </div>
       {refreshing ? (

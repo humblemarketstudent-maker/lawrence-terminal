@@ -120,7 +120,7 @@ interface Prefs {
 }
 
 function loadPrefs(): Prefs {
-    const funcs: FuncCode[] = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR", "ECO"];
+    const funcs: FuncCode[] = ["DES", "GP", "FA", "N", "DVD", "EE", "ANR", "ECO", "WMI", "OMON"];
     const base: Prefs = {
       symbol: "AAPL",
       func: "DES",

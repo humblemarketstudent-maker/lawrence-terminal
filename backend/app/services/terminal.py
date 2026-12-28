@@ -20,8 +20,10 @@ from app.schemas import (
     History,
     HistorySection,
     Meta,
+    IndexMonitorSection,
     NewsItem,
     NewsSection,
+    OptionChainSection,
     ProfileSection,
     Quote,
     QuoteSection,
@@ -38,7 +40,9 @@ from app.services.commodities import empty_commodities, fetch_commodities
 from app.services.cot import empty_cot, fetch_cot
 from app.services.macro import build_eco, build_wei, fetch_fred
 from app.services.research import download_research, empty_research
-from app.services.news import fetch_news
+from app.services.indices import build_index_monitor, empty_index_monitor, index_symbols
+from app.services.news import fetch_news, headline_matches_symbol
+from app.services.options_chain import chain_from_payload, empty_chain
 from app.services.company import peer_rows, upcoming_events
 from app.services.describe import company_description
 from app.services.normalize import option_from_dict, profile_from_parts, statements_from_blocks
@@ -57,6 +61,7 @@ class Terminal:
         self.router = MarketRouter(self.settings)
         self.hot: set[str] = set(self.book.symbols_for_desk())
         self.hot.update(market_symbols())
+        self.hot.update(index_symbols())
         self._attempted: set[str] = set()
         self._macro_done = False
         self.focus = "AAPL"
@@ -162,7 +167,7 @@ class Terminal:
         if not symbols:
             return
         # Dashboard symbols first so the strip paints before the 478-name equity book finishes.
-        priority = set(market_symbols())
+        priority = set(market_symbols()) | set(index_symbols())
         symbols = [symbol for symbol in symbols if symbol in priority] + [symbol for symbol in symbols if symbol not in priority]
         chunk_size = 40
         async with self._quote_lock:
@@ -334,14 +339,24 @@ class Terminal:
         if self.settings.disable_live:
             return
         try:
-            items = await fetch_news(symbol)
+            items, unavailable = await fetch_news(symbol)
         except Exception as exc:
             log.warning("news refresh failed: %s", exc)
             return
+        if symbol:
+            warning = None if items else f"No stock-specific headlines found for {symbol}."
+            if unavailable and items:
+                warning = "Some stock headline feeds did not respond."
+            section = NewsSection(data=items, meta=self._meta("live", "rss", iso(), warning=warning))
+            self.cache.set(f"news:{symbol}", section, self.settings.cache_ttl_news)
+            return
         if len(items) < 4:
             return
-        section = NewsSection(data=items, meta=self._meta("live", "rss", iso()))
-        self.cache.set("news" if not symbol else f"news:{symbol}", section, self.settings.cache_ttl_news)
+        warning = None
+        if unavailable:
+            warning = "Unavailable: " + ", ".join(unavailable)
+        section = NewsSection(data=items, meta=self._meta("live", "rss", iso(), warning=warning))
+        self.cache.set("news", section, self.settings.cache_ttl_news)
 
     def news_section(self, symbol: str | None = None) -> NewsSection:
         key = f"news:{symbol}" if symbol else "news"
@@ -349,10 +364,7 @@ class Terminal:
         def factory():
             if symbol:
                 items = _filter_news(self.book.news(), symbol)
-                warning = None
-                if len(items) < 3:
-                    items = self.book.news()
-                    warning = f"No {symbol} headlines in the saved wire. Showing the desk stream."
+                warning = None if items else f"No stock-specific headlines found for {symbol}."
                 return NewsSection(data=items, meta=self._meta("fixture", self.book.provider, self.book.as_of, warning=warning))
             return NewsSection(data=self.book.news(), meta=self._meta("fixture", self.book.provider, self.book.as_of))
 
@@ -363,12 +375,70 @@ class Terminal:
         if hit:
             return self._section(key, factory)
         filtered = _filter_news(global_section.data, symbol)
-        if len(filtered) >= 3:
+        if filtered:
             return NewsSection(data=filtered, meta=global_section.meta)
-        return factory() if not global_section.data else NewsSection(
-            data=filtered or global_section.data[:20],
-            meta=global_section.meta.model_copy(update={"warning": None if filtered else f"No {symbol} headlines yet. Showing the desk stream."}),
+        return NewsSection(
+            data=[],
+            meta=global_section.meta.model_copy(update={"warning": f"No stock-specific headlines found for {symbol}."}),
         )
+
+    def indices_section(self) -> IndexMonitorSection:
+        from app.schemas import IndexMonitorSection as Section
+
+        quotes: dict[str, Quote] = {}
+        for symbol in index_symbols():
+            quote = self._live_quote(symbol)
+            if quote is not None:
+                quotes[symbol] = quote
+        live = not self.settings.disable_live
+        board = (
+            empty_index_monitor("Live feed off.")
+            if not live
+            else build_index_monitor(quotes, attempted=set(self._attempted), live=True)
+        )
+        quoted = sum(1 for row in board.rows if row.status == "ok")
+        source = "live" if quoted else ("fixture" if not live else "cache")
+        warning = None
+        pending = sum(1 for row in board.rows if row.status == "pending")
+        missing = [row.symbol for row in board.rows if row.status == "unavailable"]
+        if pending:
+            warning = f"Loading cash index quotes ({quoted}/{len(board.rows)})."
+        elif missing:
+            warning = "No live cash quote: " + ", ".join(missing)
+        stale = source != "live"
+        return Section(data=board, meta=self._meta(source, "yfinance", iso(), stale=stale, warning=warning))
+
+    async def options_section(self, symbol: str, expiry: str | None = None) -> OptionChainSection:
+        key = normalize_symbol(symbol) or symbol
+        if self.settings.disable_live:
+            return OptionChainSection(
+                data=empty_chain(key, "Live feed off."),
+                meta=self._meta("fixture", "yfinance", iso(), warning="Live feed off."),
+            )
+        cache_key = f"optchain:{key}:{expiry or ''}"
+        hit = self.cache.get(cache_key, allow_stale=True)
+        if hit and hit.fresh:
+            return hit.value
+        quote = self.best_quote(key)
+        spot = quote.price if quote.status == "ok" and not quote.sample else None
+        if spot is None:
+            self._kick(f"q:{key}", lambda: self.refresh_quotes([key]))
+        try:
+            payload = await self.router.get_option_chain(key, expiry)
+        except Exception as exc:
+            log.warning("option chain %s failed: %s", key, exc)
+            payload = None
+        board = chain_from_payload(key, payload, spot)
+        warning = None if board.available else board.reason
+        section = OptionChainSection(data=board, meta=self._meta("live", "yfinance", iso(), warning=warning))
+        if board.available:
+            self.cache.set(cache_key, section, self.settings.cache_ttl_quotes)
+        elif hit:
+            stale = hit.value.model_copy(deep=True)
+            stale.meta.source = "cache"
+            stale.meta.stale = True
+            return stale
+        return section
 
     async def refresh_macro(self) -> None:
         if self.settings.disable_live:
@@ -505,7 +575,7 @@ class Terminal:
 
     def dashboard_section(self):
         quotes: dict[str, Quote] = {}
-        symbols = list(dict.fromkeys([*market_symbols(), *equity_universe()]))
+        symbols = list(dict.fromkeys([*market_symbols(), *index_symbols(), *equity_universe()]))
         for symbol in symbols:
             quote = self._live_quote(symbol)
             if quote is not None:
@@ -674,13 +744,7 @@ def _missing(symbol: str) -> Quote:
 
 
 def _filter_news(items: list[NewsItem], symbol: str) -> list[NewsItem]:
-    root = symbol.split(".")[0].lstrip("^").upper()
-    matched = []
-    for item in items:
-        blob = item.headline.upper()
-        if symbol in item.tickers or symbol in blob or (len(root) >= 2 and root in blob) or root in {ticker.split(".")[0] for ticker in item.tickers}:
-            matched.append(item)
-    return matched
+    return [item for item in items if headline_matches_symbol(item.headline, symbol)]
 
 
 def classify_equity(symbol: str) -> bool:
