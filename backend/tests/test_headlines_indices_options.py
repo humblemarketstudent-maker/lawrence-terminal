@@ -73,6 +73,19 @@ def test_stock_news_matches_company_and_related_listing_not_the_desk_stream():
     assert not headline_matches_symbol("Baba Miller (foot) questionable vs. 76ers", "9988.HK")
     assert not headline_matches_symbol("Is Tencent Music Entertainment Group (NYSE:TME) Fully Priced on Cash Flow?", "0700.HK")
     assert not headline_matches_symbol("AAPL - Moomoo", "AAPL")
+    assert not headline_matches_symbol(
+        "Zacks Industry Outlook Highlights Tencent, Versant, Reservoir and Alliance",
+        "0700.HK",
+        related_tickers=["AENT", "TME", "0700.HK"],
+    )
+    assert not headline_matches_symbol("Hong Kong Stocks Outperform as Buyers Target Beaten-Down Shares", "0700.HK")
+    assert not headline_matches_symbol("Alibaba Health Information Technology Ltd. (ALBHF) Financials", "9988.HK")
+    assert headline_matches_symbol("Toyota Car Sales Fall For Tenth Month as China Slump Worsens", "7203.T", aliases=["Toyota"])
+    assert not headline_matches_symbol("Nissan shares surge most in 2 years on reports of Toyota tie-up talks", "7203.T", aliases=["Toyota"])
+    assert not headline_matches_symbol("Not Apple. Not Nvidia. This Could Be 2027's Biggest Stock Winner", "AAPL", aliases=["Apple"])
+    assert not headline_matches_symbol("Taiwan Semiconductor (TSMC) Makes Chips for Nvidia, AMD, Apple, and Broadcom.", "AAPL", aliases=["Apple"])
+    assert not headline_matches_symbol("SCHD Doesn't Own Apple or Nvidia. Fidelity's High Dividend ETF Owns Both", "AAPL", aliases=["Apple"])
+    assert not headline_matches_symbol("Toyota Boshoku Corp. ADR (TDBOY) Financials - The Wall Street Journal", "7203.T", aliases=["Toyota"])
 
 
 def test_hk_codes_normalize_and_missing_options_stay_blank():

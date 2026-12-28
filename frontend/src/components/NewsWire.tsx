@@ -42,11 +42,11 @@ function newsTime(iso: string): string {
 }
 
 export function NewsWire({ mode }: { mode: "rail" | "full" }) {
-  const { news, symbolNews, newsMeta, symbolNewsMeta, setActiveNews, selectTicker, watchlist, symbol } = useTerminal();
+  const { news, newsMeta, setActiveNews, selectTicker, watchlist, symbol } = useTerminal();
   const [tickerNews, setTickerNews] = useState<NewsItem[] | null>(null);
   const [tickerMeta, setTickerMeta] = useState<typeof newsMeta>(null);
-  const sourceItems = mode === "full" ? (tickerNews ?? symbolNews) : news;
-  const meta = mode === "full" ? tickerMeta ?? symbolNewsMeta : newsMeta;
+  const sourceItems = mode === "full" ? (tickerNews ?? []) : news;
+  const meta = mode === "full" ? tickerMeta : newsMeta;
   const [source, setSource] = useState<NewsSource>("ALL");
   const [asset, setAsset] = useState<NewsAsset>("ALL");
   const [query, setQuery] = useState("");
@@ -103,7 +103,7 @@ export function NewsWire({ mode }: { mode: "rail" | "full" }) {
           <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter headlines" className="ml-auto h-7 max-w-40 text-[12px]" aria-label="Filter headlines" />
         </div>
       ) : null}
-      {meta?.warning ? <div className="text-[11px] text-amber">{meta.warning}</div> : null}
+      {mode !== "full" && meta?.warning ? <div className="text-[11px] text-amber">{meta.warning}</div> : null}
     </div>
   );
 
@@ -114,13 +114,7 @@ export function NewsWire({ mode }: { mode: "rail" | "full" }) {
       right={<SourcePill meta={meta} />}
       toolbar={toolbar}
     >
-      {rows.length === 0 ? (
-        <EmptyNote>
-          {mode === "full"
-            ? (meta?.warning || `No stock-specific headlines found for ${symbol}.`)
-            : "No headlines match this filter. Clear it or press R to refresh the wire."}
-        </EmptyNote>
-      ) : null}
+      {rows.length === 0 && mode !== "full" ? <EmptyNote>No headlines match this filter. Clear it or press R to refresh the wire.</EmptyNote> : null}
       {rows.map((item) => (
         <article key={item.id} className={`border-b border-border px-2 py-2.5 ${item.breaking ? "breaking-row" : ""}`}>
           <button type="button" onClick={() => setActiveNews(item)} className="w-full text-left">

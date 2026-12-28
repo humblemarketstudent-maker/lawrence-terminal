@@ -97,7 +97,7 @@ function EmptyLine({ children }: { children: string }) {
 }
 
 export function MarketDashboard() {
-  const { selectTicker, refreshing } = useTerminal();
+  const { selectTicker, refreshing, func } = useTerminal();
   const [board, setBoard] = useState<DashboardBoard | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
 
@@ -127,7 +127,7 @@ export function MarketDashboard() {
 
   return (
     <section
-      className="max-h-[46vh] min-h-0 shrink-0 overflow-auto border-b border-border bg-panel min-[901px]:max-h-none min-[901px]:overflow-visible"
+      className={`max-h-[46vh] min-h-0 shrink-0 overflow-auto border-b border-border bg-panel ${func === "N" ? "max-h-[28vh]" : "min-[901px]:max-h-none min-[901px]:overflow-visible"}`}
       data-testid="market-dashboard"
     >
       <header className="flex h-6 items-center gap-2 border-b border-border px-2">
