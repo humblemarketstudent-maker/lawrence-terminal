@@ -6,6 +6,7 @@ import { CAP_FX_PAIRS, usdMarketCap } from "../lib/cap.ts";
 import { downloadCsv } from "../lib/csv.ts";
 import { formatCompact, formatMove, formatPct, formatPrice, toneClass } from "../lib/format.ts";
 import { deskLabel } from "../lib/label.ts";
+import { compareWatchSort } from "../lib/watchSort.ts";
 import type { Quote } from "../types.ts";
 import { PanelFrame, RangeTrack, Sparkline, useFlash } from "./bits.tsx";
 import { Input } from "./ui/input.tsx";
@@ -89,6 +90,7 @@ function SortHeader({
   dir,
   onSort,
   title,
+  showIdleMark = false,
 }: {
   label: string;
   sortId: WatchSortKey;
@@ -96,18 +98,24 @@ function SortHeader({
   dir: "asc" | "desc";
   onSort: (key: WatchSortKey) => void;
   title?: string;
+  showIdleMark?: boolean;
 }) {
   const on = active === sortId;
+  const mark = on ? (dir === "asc" ? "▲" : "▼") : showIdleMark ? "↕" : null;
+  const hint = title ?? (sortId === "change"
+    ? "Sort by percent change. Click to toggle high to low and low to high."
+    : `Sort by ${label}. Click again to reverse the order.`);
   return (
     <button
       type="button"
       onClick={() => onSort(sortId)}
-      className={on ? "text-amber" : "text-dim hover:text-foreground"}
+      className={`cursor-pointer px-1 py-0.5 ${on ? "text-amber" : "text-dim hover:text-foreground"}`}
       aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
-      title={title}
+      aria-label={sortId === "change" ? `Sort by percent change${on ? `, ${dir === "asc" ? "ascending" : "descending"}` : ""}` : undefined}
+      title={hint}
     >
       {label}
-      {on ? <span className="ml-0.5">{dir === "asc" ? "▲" : "▼"}</span> : null}
+      {mark ? <span className={`ml-0.5 ${on ? "" : "text-muted"}`}>{mark}</span> : null}
     </button>
   );
 }
@@ -115,6 +123,9 @@ function SortHeader({
 function sortValue(symbol: string, key: WatchSortKey, quotes: Record<string, Quote>, fx: Record<string, number>): number | string | null {
   const quote = quotes[symbol];
   if (key === "label") return (quote?.label ?? deskLabel(symbol)).toLowerCase();
+  if (!quote || quote.status !== "ok") {
+    if (key === "last" || key === "change" || key === "volume" || key === "cap") return null;
+  }
   if (key === "last") return quote?.price ?? null;
   if (key === "change") return quote?.changePct ?? null;
   if (key === "volume") return quote?.volume ?? null;
@@ -168,15 +179,7 @@ export function Watchlist() {
     return [...filtered].sort((a, b) => {
       const left = sortValue(a, sortKey, quotes, fx);
       const right = sortValue(b, sortKey, quotes, fx);
-      if (left == null && right == null) return watchlist.indexOf(a) - watchlist.indexOf(b);
-      if (left == null) return 1;
-      if (right == null) return -1;
-      if (typeof left === "string" && typeof right === "string") {
-        const compared = left.localeCompare(right) * direction;
-        return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
-      }
-      const compared = (Number(left) - Number(right)) * direction;
-      return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
+      return compareWatchSort(left, right, direction, watchlist.indexOf(a), watchlist.indexOf(b));
     });
   }, [fx, query, quotes, sortDir, sortKey, watchlist]);
   const countLabel = filtering ? `${visible.length} of ${watchlist.length}` : String(watchlist.length);
@@ -224,11 +227,18 @@ export function Watchlist() {
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
   const highlight = Math.min(rawHighlight, Math.max(visible.length - 1, 0));
   const highlightedSymbol = visible[highlight] ?? "";
+  const sortStamp = `${sortKey}\n${sortDir}`;
+  const previousSort = useRef(sortStamp);
 
   useEffect(() => {
+    if (previousSort.current !== sortStamp) {
+      previousSort.current = sortStamp;
+      if (listRef.current) listRef.current.scrollTop = 0;
+      return;
+    }
     if (!highlightedSymbol) return;
     listRef.current?.querySelector<HTMLElement>(`[data-idx="${CSS.escape(highlightedSymbol)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [highlightedSymbol, query, sortDir, sortKey]);
+  }, [highlightedSymbol, query, sortDir, sortKey, sortStamp]);
 
   function moveHighlight(delta: number) {
     const max = Math.max(visible.length - 1, 0);
@@ -307,14 +317,22 @@ export function Watchlist() {
           <SortHeader label="Ticker" sortId="label" active={sortKey} dir={sortDir} onSort={setSort} />
           <span className="ml-auto flex items-center gap-2">
             <SortHeader label="Last" sortId="last" active={sortKey} dir={sortDir} onSort={setSort} />
-            <SortHeader label="Chg%" sortId="change" active={sortKey} dir={sortDir} onSort={setSort} />
+            <SortHeader
+              label="Chg%"
+              sortId="change"
+              active={sortKey}
+              dir={sortDir}
+              onSort={setSort}
+              showIdleMark
+              title="Sort by percent change. Click to toggle high to low and low to high."
+            />
             {density === "full" || sortKey === "volume" ? <SortHeader label="Vol" sortId="volume" active={sortKey} dir={sortDir} onSort={setSort} /> : null}
             <SortHeader label="Cap" sortId="cap" active={sortKey} dir={sortDir} onSort={setSort} title="Sort by USD market cap. The figure is the quote-currency market cap." />
           </span>
           <button
             type="button"
             onClick={() => setSort("book")}
-            className={sortKey === "book" ? "text-amber" : "text-dim hover:text-foreground"}
+            className={`cursor-pointer px-1 py-0.5 ${sortKey === "book" ? "text-amber" : "text-dim hover:text-foreground"}`}
             aria-pressed={sortKey === "book"}
           >
             Book
