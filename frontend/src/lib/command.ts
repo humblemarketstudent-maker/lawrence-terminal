@@ -5,6 +5,23 @@ export const GLOBAL_FUNCS = ["ECO", "WMI", "BRIEF"] as const;
 export const MARKET_FUNCS = ["CB", "COT"] as const;
 export const ALL_FUNCS = [...TICKER_FUNCS, ...GLOBAL_FUNCS, ...MARKET_FUNCS] as const;
 
+const FUNC_SET = new Set<string>(ALL_FUNCS);
+
+/** Recents store a ticker only. Drop leading or trailing function codes such as DES or N. */
+export function recentTicker(raw: string): string {
+  const stripped = raw
+    .trim()
+    .toUpperCase()
+    .replace(/<([A-Z]+)>/g, (token, code: string) => (FUNC_SET.has(code) ? " " : token))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!stripped) return "";
+  const parts = stripped.split(" ");
+  while (parts.length > 1 && FUNC_SET.has(parts[0] ?? "")) parts.shift();
+  while (parts.length > 1 && FUNC_SET.has(parts[parts.length - 1] ?? "")) parts.pop();
+  return parts.join(" ");
+}
+
 export interface ParsedCommand {
   func: FuncCode | "BRIEF" | MarketCode;
   symbol: string | null;
