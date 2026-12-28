@@ -101,9 +101,9 @@ export function CommandBar() {
     <header className="relative z-30 shrink-0 border-b border-border bg-background">
       <div className="flex h-12 items-center gap-3 px-2">
         <div className="flex items-center gap-2 pr-1">
-          <span className="grid h-7 w-7 place-items-center bg-amber font-mono text-sm font-semibold text-background">A</span>
+          <span className="grid h-7 w-7 place-items-center bg-amber font-mono text-sm font-semibold text-background">L</span>
           <div className="leading-none">
-            <div className="text-[13px] font-semibold tracking-[0.18em] text-amber">APEX</div>
+            <div className="text-[13px] font-semibold tracking-[0.08em] text-amber">LAWRENCE'S</div>
             <div className="text-[9px] tracking-[0.22em] text-muted">TERMINAL</div>
           </div>
         </div>

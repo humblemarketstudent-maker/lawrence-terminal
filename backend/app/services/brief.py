@@ -37,7 +37,7 @@ def build_brief(
     moment = utcnow()
     stamp = moment.strftime("%A, %d %B %Y  %H:%M UTC")
     lines = [
-        "APEX TERMINAL — MORNING BRIEF",
+        "LAWRENCE'S TERMINAL — MORNING BRIEF",
         stamp,
         "Internal desk note. Data may be delayed, cached, or fixture-backed. Not an order or recommendation.",
         "",
@@ -86,9 +86,9 @@ def build_brief(
         "  Headlines are RSS titles and snippets with links back to the publisher.",
         "  Sentiment is a lexicon score, not a model forecast.",
         "  Consensus on the economic calendar is a desk sample unless a keyed macro feed is configured.",
-        "  — APEX Terminal",
+        "  — Lawrence's Terminal",
     ]
-    title = f"APEX Morning Brief — {moment.strftime('%d %b %Y')}"
+    title = f"Lawrence's Terminal Morning Brief — {moment.strftime('%d %b %Y')}"
     return Brief(generatedAt=iso(moment), title=title, markdown="\n".join(lines), sample=sample)
 
 
