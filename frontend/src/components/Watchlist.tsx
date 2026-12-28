@@ -201,7 +201,7 @@ export function Watchlist() {
   function exportCsv() {
     const day = new Date().toISOString().slice(0, 10);
     downloadCsv(
-      `apex-watchlist-${day}.csv`,
+      `lawrence-terminal-watchlist-${day}.csv`,
       ["Symbol", "Name", "Currency", "Last", "Change", "ChangePct", "Volume", "MarketCap", "AsOf"],
       visible.map((symbol) => {
         const quote = quotes[symbol];

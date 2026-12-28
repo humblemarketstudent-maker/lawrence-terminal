@@ -95,7 +95,7 @@ function Hotkeys() {
 function Title() {
   const { symbol, activeQuote } = useTerminal();
   useEffect(() => {
-    document.title = activeQuote?.price != null ? `${symbol} ${formatPrice(activeQuote.price, activeQuote.assetClass)} · APEX` : "APEX Terminal";
+    document.title = activeQuote?.price != null ? `${symbol} ${formatPrice(activeQuote.price, activeQuote.assetClass)} · Lawrence's Terminal` : "Lawrence's Terminal";
   }, [activeQuote, symbol]);
   return null;
 }

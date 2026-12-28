@@ -67,7 +67,7 @@ async def lifespan(_app: FastAPI):
             await task
 
 
-app = FastAPI(title="APEX Terminal", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Lawrence's Terminal", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
