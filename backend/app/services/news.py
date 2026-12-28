@@ -47,14 +47,35 @@ RELATED_LISTINGS: dict[str, tuple[str, ...]] = {
     "ASML.AS": ("ASML",),
     "ASML": ("ASML.AS",),
     "005930.KS": ("SSNLF",),
+    "7203.T": ("TM",),
+    "TM": ("7203.T",),
+    "6758.T": ("SONY",),
+    "SONY": ("6758.T",),
 }
+
+# Sibling listings that share a word with the selected company.
+_OTHER_COMPANY = {
+    "0700.HK": ("tencent music", "tme"),
+    "TCEHY": ("tencent music", "tme"),
+    "9988.HK": ("alibaba health", "alibaba pictures", "alibaba cloud"),
+    "BABA": ("alibaba health", "alibaba pictures"),
+    "7203.T": ("toyota tsusho", "toyota boshoku", "toyota industries"),
+    "TM": ("toyota tsusho", "toyota boshoku", "toyota industries"),
+}
+
+STOCK_PUBLISHERS = (
+    ("BLOOMBERG", "bloomberg.com"),
+    ("REUTERS", "reuters.com"),
+    ("WSJ", "wsj.com"),
+    ("YAHOO", "finance.yahoo.com"),
+)
 
 _NAME_NOISE = re.compile(
     r"\b(inc|corp|corporation|ltd|limited|plc|group|holdings|holding|company|co|sa|ag|nv|se|hk|adr|the)\b\.?",
     re.I,
 )
 _QUOTE_PAGE = re.compile(
-    r"(stock price,\s*news,\s*quote|stock price and data|stock price forecast|should you buy|upcoming deadline|quote and history|company & people|american depositary shares| - moomoo\b)",
+    r"(stock price,\s*news,\s*quote|stock price and data|stock price forecast|should you buy|upcoming deadline|quote and history|company & people|american depositary shares| - moomoo\b|stock price & latest news|stock price today|historical prices|financials - the wall street journal|meta_title_quote|large capitalization stocks|stock analysis)",
     re.I,
 )
 
@@ -138,33 +159,70 @@ def _tokens_for(symbol: str, aliases: list[str], related: list[str]) -> list[str
     return out
 
 
-def headline_matches_symbol(headline: str, symbol: str, aliases: list[str] | None = None, related: list[str] | None = None) -> bool:
+def headline_matches_symbol(
+    headline: str,
+    symbol: str,
+    aliases: list[str] | None = None,
+    related: list[str] | None = None,
+    related_tickers: list[str] | None = None,
+) -> bool:
     if not headline or _QUOTE_PAGE.search(headline):
         return False
     aliases = aliases if aliases is not None else company_aliases(symbol)
     related = related if related is not None else related_listings(symbol)
+    lowered = headline.lower()
+    names_this = bool(re.search(r"tencent holdings|0700\.hk|tcehy|700 hk|alibaba group|\bbaba\b|9988\.hk|toyota motor|7203\.t|\btm\b", headline, re.I))
+    for other in _OTHER_COMPANY.get(symbol, ()):
+        if other in lowered and not names_this:
+            return False
+    if symbol in {"0700.HK", "TCEHY"} and related_tickers:
+        tickers = {item.upper() for item in related_tickers}
+        if "TME" in tickers and not re.search(r"tencent holdings|0700\.HK|TCEHY|700 HK", headline, re.I):
+            return False
     if symbol in {"0700.HK", "TCEHY"} and re.search(r"tencent music", headline, re.I):
         if not re.search(r"tencent holdings|0700\.HK|TCEHY|700 HK", headline, re.I):
             return False
+    if symbol in {"0700.HK", "TCEHY"} and re.search(r"zacks industry outlook highlights tencent", headline, re.I):
+        if not re.search(r"tencent holdings|0700\.HK|TCEHY|700 HK", headline, re.I):
+            return False
     # Tickers stay case-sensitive so BABA does not match a person named Baba.
+    matched = False
     for token in [symbol, *related]:
         if len(token) <= 2:
             continue
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(token)}(?![A-Za-z0-9])", headline):
-            return True
+            matched = True
+            break
         if token.endswith(".HK"):
             code = token[:-3]
             bare = code.lstrip("0") or "0"
             for form in (f"{bare} HK", f"{code} HK", f"SEHK:{bare}", f"SEHK:{code}"):
                 if re.search(rf"(?<![A-Za-z0-9]){re.escape(form)}(?![A-Za-z0-9])", headline, re.I):
-                    return True
+                    matched = True
+                    break
+        if matched:
+            break
     blob = headline.upper()
-    for alias in aliases:
-        needle = alias.upper()
-        if len(needle) < 3:
-            continue
-        if re.search(rf"(?<![A-Z0-9]){re.escape(needle)}(?![A-Z0-9])", blob):
-            return True
+    if not matched:
+        for alias in aliases:
+            needle = alias.upper()
+            if len(needle) < 3:
+                continue
+            if re.search(rf"(?<![A-Z0-9]){re.escape(needle)}(?![A-Z0-9])", blob):
+                matched = True
+                break
+    if not matched:
+        return False
+    first = re.match(r"([A-Z]{2,5})\b", headline)
+    if first and first.group(1) not in {symbol, *related} and first.group(1) not in {alias.upper() for alias in aliases}:
+        return False
+    # Keep headlines whose subject is this company, not a passing mention.
+    lead = headline[:36]
+    names = [symbol, *related, *aliases]
+    if any(re.search(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", lead, re.I) for name in names if len(name) >= 3):
+        if aliases and re.match(rf"not\s+{re.escape(aliases[0])}\b", headline, re.I):
+            return False
+        return True
     return False
 
 
@@ -172,9 +230,24 @@ def _is_quote_or_forum(headline: str, url: str) -> bool:
     blob = f"{headline} {url}".lower()
     if _QUOTE_PAGE.search(headline):
         return True
-        if "moomoo.com" in blob or "/quote/" in blob or "finance.yahoo.com/quote" in blob or "moomoo" in blob:
-            return True
+    if "moomoo.com" in blob or "/quote/" in blob or "finance.yahoo.com/quote" in blob or "moomoo" in blob:
+        return True
+    if "/markets/stocks/" in blob and "stock price" in blob:
+        return True
     return False
+
+
+def publisher_label(publisher: str, url: str, headline: str) -> str | None:
+    blob = f"{publisher} {url} {headline}".lower()
+    if "bloomberg" in blob:
+        return "BLOOMBERG"
+    if "reuters" in blob:
+        return "REUTERS"
+    if "wsj.com" in blob or "wall street journal" in blob or publisher.strip().upper() == "WSJ" or headline.rstrip().endswith("WSJ"):
+        return "WSJ"
+    if "finance.yahoo.com" in blob or "yahoo finance" in blob or publisher.strip().lower() in {"yahoo finance", "yahoo"}:
+        return "YAHOO"
+    return None
 
 
 async def _read_feed(
@@ -237,6 +310,7 @@ async def _yahoo_search(client: httpx.AsyncClient, query: str) -> tuple[list[dic
         stamp = row.get("providerPublishTime")
         if isinstance(stamp, (int, float)) and stamp > 0:
             published = datetime.fromtimestamp(stamp, tz=timezone.utc).isoformat()
+        tickers = row.get("relatedTickers") or []
         items.append(
             {
                 "headline": title,
@@ -244,6 +318,7 @@ async def _yahoo_search(client: httpx.AsyncClient, query: str) -> tuple[list[dic
                 "url": link,
                 "publishedAt": published,
                 "summary": "",
+                "relatedTickers": [str(item) for item in tickers if item],
             }
         )
     return items, hinted
@@ -273,6 +348,33 @@ async def _read_ticker_rss(client: httpx.AsyncClient, symbol: str) -> list[dict]
     return items
 
 
+async def _read_publisher_search(client: httpx.AsyncClient, source: str, site: str, query: str) -> list[dict]:
+    url = _google_url(f'site:{site} when:14d {query}')
+    response = await client.get(url)
+    if response.status_code == 429:
+        await asyncio.sleep(1.2)
+        response = await client.get(url)
+    response.raise_for_status()
+    parsed = feedparser.parse(response.content)
+    items = []
+    for entry in parsed.entries[:30]:
+        title = getattr(entry, "title", "") or ""
+        link = getattr(entry, "link", "") or ""
+        if not title:
+            continue
+        publisher = _publisher_of(entry) or source
+        items.append(
+            {
+                "headline": title,
+                "source": publisher,
+                "url": link,
+                "publishedAt": _published_at(entry),
+                "summary": "",
+            }
+        )
+    return items
+
+
 async def fetch_symbol_news(symbol: str) -> tuple[list, list[str]]:
     key = normalize_symbol(symbol) or symbol
     related = related_listings(key)
@@ -281,24 +383,34 @@ async def fetch_symbol_news(symbol: str) -> tuple[list, list[str]]:
     unavailable: list[str] = []
     timeout = httpx.Timeout(8.0, connect=4.0)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers={"User-Agent": UA}) as client:
-        if not aliases:
-            try:
-                _items, hinted = await _yahoo_search(client, key)
-                aliases = company_aliases(key, hinted)
-            except Exception as exc:
-                log.warning("yahoo name lookup %s failed: %s", key, exc)
+        try:
+            _items, hinted = await _yahoo_search(client, key)
+            if hinted:
+                aliases = company_aliases(key, hinted) or aliases
+        except Exception as exc:
+            log.warning("yahoo name lookup %s failed: %s", key, exc)
 
         queries = [key, *related, *aliases]
+        # Prefer the company name in publisher searches; keep tickers as well.
+        search_terms = []
+        for term in [*aliases, key, *related]:
+            if term and term not in search_terms:
+                search_terms.append(term)
+        query = " OR ".join(f'"{term}"' if " " in term or "." in term else term for term in search_terms[:4])
+
         tasks = []
         labels = []
+        for source, site in STOCK_PUBLISHERS:
+            tasks.append(_read_publisher_search(client, source, site, query))
+            labels.append(f"{source}:{query}")
         for listing in [key, *related]:
             tasks.append(_read_ticker_rss(client, listing))
             labels.append(f"rss:{listing}")
-        for query in queries:
-            tasks.append(_yahoo_search(client, query))
-            labels.append(f"search:{query}")
-            tasks.append(_read_feed(client, "WIRE", _google_url(f"{query} when:7d"), None, False))
-            labels.append(f"google:{query}")
+            tasks.append(_yahoo_search(client, listing))
+            labels.append(f"search:{listing}")
+        for alias in aliases[:2]:
+            tasks.append(_yahoo_search(client, alias))
+            labels.append(f"search:{alias}")
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -315,15 +427,25 @@ async def fetch_symbol_news(symbol: str) -> tuple[list, list[str]]:
     for row in raw:
         headline = str(row.get("headline") or "")
         url = str(row.get("url") or "")
+        label = publisher_label(str(row.get("source") or ""), url, headline)
+        if not label:
+            continue
         if _is_quote_or_forum(headline, url):
             continue
-        if not headline_matches_symbol(headline, key, aliases, related):
+        cleaned = headline.split(" - ")[0].strip()
+        if len(cleaned) < 18:
+            continue
+        if re.search(r"\b(daily etp|options etp|3x short|3x long)\b", cleaned, re.I):
+            continue
+        if re.fullmatch(r"[A-Za-z0-9 .,&'-]+ (ADR|Inc\.|Corp\.|Ltd\.|Limited)", cleaned):
+            continue
+        if not headline_matches_symbol(headline, key, aliases, related, row.get("relatedTickers")):
             continue
         stamp = headline.strip().lower()
         if stamp in seen:
             continue
         seen.add(stamp)
-        kept.append(row)
+        kept.append({**row, "source": label, "summary": ""})
     items = _decorate_news(kept, sample=False)
     matched = [item for item in items if headline_matches_symbol(item.headline, key, aliases, related)]
     return matched, unavailable

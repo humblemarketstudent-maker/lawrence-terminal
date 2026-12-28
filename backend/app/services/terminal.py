@@ -344,9 +344,7 @@ class Terminal:
             log.warning("news refresh failed: %s", exc)
             return
         if symbol:
-            warning = None if items else f"No stock-specific headlines found for {symbol}."
-            if unavailable and items:
-                warning = "Some stock headline feeds did not respond."
+            warning = "Some stock headline feeds did not respond." if unavailable and items else None
             section = NewsSection(data=items, meta=self._meta("live", "rss", iso(), warning=warning))
             self.cache.set(f"news:{symbol}", section, self.settings.cache_ttl_news)
             return
@@ -363,9 +361,7 @@ class Terminal:
 
         def factory():
             if symbol:
-                items = _filter_news(self.book.news(), symbol)
-                warning = None if items else f"No stock-specific headlines found for {symbol}."
-                return NewsSection(data=items, meta=self._meta("fixture", self.book.provider, self.book.as_of, warning=warning))
+                return NewsSection(data=[], meta=self._meta("fixture", self.book.provider, self.book.as_of))
             return NewsSection(data=self.book.news(), meta=self._meta("fixture", self.book.provider, self.book.as_of))
 
         global_section = self._section("news", lambda: NewsSection(data=self.book.news(), meta=self._meta("fixture", self.book.provider, self.book.as_of)))
@@ -374,13 +370,7 @@ class Terminal:
         hit = self.cache.get(key, allow_stale=True)
         if hit:
             return self._section(key, factory)
-        filtered = _filter_news(global_section.data, symbol)
-        if filtered:
-            return NewsSection(data=filtered, meta=global_section.meta)
-        return NewsSection(
-            data=[],
-            meta=global_section.meta.model_copy(update={"warning": f"No stock-specific headlines found for {symbol}."}),
-        )
+        return NewsSection(data=[], meta=self._meta("cache", "rss", iso(), stale=True))
 
     def indices_section(self) -> IndexMonitorSection:
         from app.schemas import IndexMonitorSection as Section
