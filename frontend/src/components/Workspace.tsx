@@ -1,6 +1,7 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useTerminal } from "../context/TerminalContext.tsx";
+import { useMobile } from "../lib/useMobile.ts";
 import { AnalystPanel, DividendsPanel, EstimatesPanel } from "./ResearchPanels.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
 import { EcoPanel } from "./EcoPanel.tsx";
@@ -27,11 +28,12 @@ class PanelError extends Component<{ name: string; children: ReactNode }, { mess
 }
 
 function Main() {
-  const { func } = useTerminal();
+  const { func, layout } = useTerminal();
+  const mobile = useMobile();
   const panel = (() => {
     if (func === "GP") return <ChartPanel />;
     if (func === "FA") return <Financials />;
-    if (func === "N") return <NewsWire mode="full" />;
+    if (func === "N") return !mobile && layout === 3 ? <TearSheet /> : <NewsWire mode="full" />;
     if (func === "ECO") return <EcoPanel />;
     if (func === "DVD") return <DividendsPanel />;
     if (func === "EE") return <EstimatesPanel />;
@@ -49,19 +51,8 @@ function Secondary() {
   return <TearSheet />;
 }
 
-function useMobile() {
-  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 900px)");
-    const onChange = () => setMobile(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return mobile;
-}
-
 export function Workspace() {
-  const { layout, func } = useTerminal();
+  const { layout } = useTerminal();
   const mobile = useMobile();
   const [pane, setPane] = useState<"desk" | "watch" | "news">("desk");
   if (mobile) {
@@ -125,13 +116,9 @@ export function Workspace() {
   }
   return (
     <Group orientation="horizontal" className="h-full" style={{ height: "100%" }} id="layout-3">
-      <Panel id="watch" defaultSize="22%" minSize="15%" className="h-full min-h-0"><Watchlist /></Panel>
+      <Panel id="watch" defaultSize="33%" minSize="20%" className="h-full min-h-0"><Watchlist /></Panel>
       <Separator className="w-1" />
-      <Panel id="main" defaultSize="54%" minSize="34%" className="h-full min-h-0"><Main /></Panel>
-      <Separator className="w-1" />
-      <Panel id="rail" defaultSize="28%" minSize="22%" className="h-full min-h-0">
-        {func === "N" ? <TearSheet /> : <NewsWire mode="rail" />}
-      </Panel>
+      <Panel id="main" defaultSize="67%" minSize="40%" className="h-full min-h-0"><Main /></Panel>
     </Group>
   );
 }
