@@ -1,0 +1,845 @@
+"""Read-only IBKR quotes from Client Portal Gateway or TWS.
+
+Option prices, implied volatility, and open interest come only from the
+connected IBKR session. A missing field stays blank. This module never
+places orders and never substitutes a delayed HKEX option print.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from typing import Any
+
+import httpx
+
+from app import ibkr_config
+from app.cache import TtlCache
+from app.ibkr_parse import blank_side, quote_from_snapshot, side_from_snapshot
+from app.numbers import parse_number
+from app.symbols import BOOK, Underlying
+
+log = logging.getLogger("option-terminal.ibkr")
+
+_cache = TtlCache()
+_lock = threading.Lock()
+_tws_lock = threading.Lock()
+_tws_ib: Any = None
+_status_cache: dict[str, Any] = {"at": 0.0, "payload": None}
+_runtime_scheme: str | None = None
+
+SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
+UNDERLYING_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7741"
+
+DISCONNECTED_NOTE = (
+    "IBKR is disconnected. Option quotes, implied volatility, and open interest are blank. "
+    "Delayed HKEX option quotes are not used."
+)
+
+
+def status(force: bool = False) -> dict[str, Any]:
+    now = time.time()
+    cached = _status_cache.get("payload")
+    if not force and cached is not None and now - float(_status_cache.get("at") or 0) < 4:
+        return cached
+    cfg = ibkr_config.current()
+    if cfg.transport == "tws":
+        payload = _tws_status(cfg)
+    else:
+        payload = _gateway_status(cfg)
+    _status_cache["at"] = now
+    _status_cache["payload"] = payload
+    return payload
+
+
+def reset_status() -> None:
+    global _runtime_scheme
+    _status_cache["at"] = 0.0
+    _status_cache["payload"] = None
+    _runtime_scheme = None
+    _cache.clear()
+    _drop_tws()
+
+
+def disconnected_quote(item: Underlying, reason: str) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "display": item.display,
+        "name": item.name,
+        "kind": item.kind,
+        "status": "unavailable",
+        "price": None,
+        "bid": None,
+        "ask": None,
+        "change": None,
+        "changePct": None,
+        "previousClose": None,
+        "open": None,
+        "high": None,
+        "low": None,
+        "volume": None,
+        "currency": "HKD",
+        "asOf": None,
+        "source": None,
+        "availability": None,
+        "conid": item.conid,
+        "conidVerified": False,
+        "note": reason,
+    }
+
+
+def quote_for(item: Underlying) -> dict[str, Any]:
+    link = status()
+    if not link.get("connected"):
+        return disconnected_quote(item, link.get("detail") or DISCONNECTED_NOTE)
+    verified = _verify_conid(item)
+    if not verified.get("ok"):
+        return disconnected_quote(item, verified.get("detail") or "IBKR contract id did not match.")
+    try:
+        raw = _snapshot([item.conid], UNDERLYING_FIELDS).get(item.conid)
+    except Exception as exc:  # noqa: BLE001
+        log.info("IBKR quote %s failed: %s", item.id, exc)
+        return disconnected_quote(item, f"IBKR did not return a quote for {item.display}.")
+    parsed = quote_from_snapshot(raw)
+    if parsed.get("price") is None and parsed.get("bid") is None and parsed.get("ask") is None:
+        payload = disconnected_quote(
+            item,
+            "IBKR is connected, but this contract has no last, bid, or ask on the current session.",
+        )
+        payload["conidVerified"] = True
+        payload["availability"] = parsed.get("availability")
+        payload["previousClose"] = parsed.get("previousClose")
+        payload["open"] = parsed.get("open")
+        payload["high"] = parsed.get("high")
+        payload["low"] = parsed.get("low")
+        payload["volume"] = parsed.get("volume")
+        return payload
+    return {
+        "id": item.id,
+        "display": item.display,
+        "name": item.name,
+        "kind": item.kind,
+        "status": "ok",
+        "price": parsed.get("price"),
+        "bid": parsed.get("bid"),
+        "ask": parsed.get("ask"),
+        "change": parsed.get("change"),
+        "changePct": parsed.get("changePct"),
+        "previousClose": parsed.get("previousClose"),
+        "open": parsed.get("open"),
+        "high": parsed.get("high"),
+        "low": parsed.get("low"),
+        "volume": parsed.get("volume"),
+        "currency": "HKD",
+        "asOf": datetime.utcnow().isoformat() + "Z",
+        "source": "IBKR",
+        "availability": parsed.get("availability"),
+        "conid": item.conid,
+        "conidVerified": True,
+        "note": _availability_note(parsed.get("availability")),
+    }
+
+
+def expiries_for(item: Underlying) -> list[dict[str, Any]]:
+    link = status()
+    if not link.get("connected"):
+        return []
+    key = f"exp:{item.id}:{link.get('transport')}:{link.get('host')}:{link.get('port')}"
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
+    cfg = ibkr_config.current()
+    try:
+        rows = _tws_expiries(item) if cfg.transport == "tws" else _gateway_expiries(item)
+    except Exception as exc:  # noqa: BLE001
+        log.info("IBKR expiries %s failed: %s", item.id, exc)
+        rows = []
+    rows.sort(key=lambda row: (row.get("sortDate") or "9999", 0 if row.get("kind") == "monthly" else 1, row["id"]))
+    for row in rows:
+        row.pop("sortDate", None)
+    return _cache.set(key, rows, 300)
+
+
+def chain_for(item: Underlying, expiry_id: str) -> dict[str, Any]:
+    link = status()
+    if not link.get("connected"):
+        return {"rows": [], "asOf": None, "source": None}
+    key = f"chain:{item.id}:{expiry_id}"
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
+    cfg = ibkr_config.current()
+    try:
+        payload = _tws_chain(item, expiry_id) if cfg.transport == "tws" else _gateway_chain(item, expiry_id)
+    except Exception as exc:  # noqa: BLE001
+        log.info("IBKR chain %s %s failed: %s", item.id, expiry_id, exc)
+        payload = {"rows": [], "asOf": None, "source": "IBKR"}
+    return _cache.set(key, payload, 8)
+
+
+def _availability_note(code: str | None) -> str:
+    if not code:
+        return "Quote from the connected IBKR session."
+    head = code[0]
+    if head == "R":
+        return "IBKR realtime quote."
+    if head == "D":
+        return "IBKR delayed quote from this session. HKEX delayed option quotes are not used."
+    if head in {"Z", "Y"}:
+        return "IBKR frozen quote from this session."
+    if head == "N":
+        return "IBKR reports no market-data subscription for this contract."
+    return "Quote from the connected IBKR session."
+
+
+def _verify_conid(item: Underlying) -> dict[str, Any]:
+    key = f"verify:{item.conid}"
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
+    cfg = ibkr_config.current()
+    try:
+        info = _tws_contract(item) if cfg.transport == "tws" else _gateway_contract(item.conid)
+    except Exception as exc:  # noqa: BLE001
+        log.info("IBKR contract %s failed: %s", item.conid, exc)
+        return {"ok": False, "detail": f"IBKR did not confirm contract {item.conid} for {item.display}."}
+    conid = int(info.get("conid") or 0)
+    symbol = str(info.get("symbol") or "").upper()
+    exchange = str(info.get("exchange") or info.get("listingExchange") or "").upper()
+    expected_symbols = {item.ib_symbol.upper(), item.display.upper(), item.id.upper()}
+    if item.hkex_code:
+        expected_symbols.add(item.hkex_code.upper())
+        expected_symbols.add(item.hkex_code.zfill(4))
+    symbol_ok = (not symbol) or symbol in expected_symbols or symbol.lstrip("0") == item.ib_symbol.lstrip("0")
+    exchange_ok = (not exchange) or item.ib_exchange in exchange or exchange in {item.ib_exchange, "SEHK", "HKFE"}
+    if conid and conid != item.conid:
+        result = {
+            "ok": False,
+            "detail": (
+                f"IBKR returned conid {conid} for {item.display}; "
+                f"Option Terminal expects {item.conid} on {item.ib_exchange}."
+            ),
+        }
+    elif not symbol_ok or not exchange_ok:
+        result = {
+            "ok": False,
+            "detail": (
+                f"IBKR contract {item.conid} resolved to {symbol or 'unknown'} "
+                f"{exchange or ''}, which does not match {item.ib_symbol} {item.ib_exchange}."
+            ),
+        }
+    else:
+        result = {"ok": True, "detail": None, "info": info}
+    return _cache.set(key, result, 600)
+
+
+def _active_gateway_cfg() -> ibkr_config.IbkrConfig:
+    cfg = ibkr_config.current()
+    if _runtime_scheme and cfg.transport == "cpgateway" and _runtime_scheme != cfg.scheme:
+        return ibkr_config.IbkrConfig(
+            transport=cfg.transport,
+            host=cfg.host,
+            port=cfg.port,
+            client_id=cfg.client_id,
+            scheme=_runtime_scheme,
+        )
+    return cfg
+
+
+def _gateway_base(cfg: ibkr_config.IbkrConfig) -> str:
+    return f"{cfg.scheme}://{cfg.host}:{cfg.port}/v1/api"
+
+
+def _gateway_client(cfg: ibkr_config.IbkrConfig) -> httpx.Client:
+    return httpx.Client(timeout=httpx.Timeout(8.0, connect=1.5), verify=False, follow_redirects=True)
+
+
+def _gateway_get(cfg: ibkr_config.IbkrConfig, path: str, params: dict[str, Any] | None = None) -> Any:
+    url = f"{_gateway_base(cfg)}{path}"
+    with _gateway_client(cfg) as client:
+        response = client.get(url, params=params)
+        response.raise_for_status()
+        if not response.content:
+            return None
+        return response.json()
+
+
+def _gateway_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
+    global _runtime_scheme
+    base = {
+        "connected": False,
+        "authenticated": False,
+        "transport": "cpgateway",
+        "host": cfg.host,
+        "port": cfg.port,
+        "scheme": cfg.scheme,
+        "label": cfg.label(),
+        "clientId": cfg.client_id,
+        "detail": (
+            f"IBKR disconnected. Client Portal Gateway at {cfg.host}:{cfg.port} is not reachable. "
+            "Option quotes are blank."
+        ),
+    }
+    try:
+        payload = _gateway_get(cfg, "/iserver/auth/status")
+    except Exception as exc:  # noqa: BLE001
+        log.info("Client Portal Gateway status failed: %s", exc)
+        # Some local setups answer on HTTP. Try once if HTTPS failed and scheme was the default.
+        if cfg.scheme == "https":
+            try:
+                alt = ibkr_config.IbkrConfig(
+                    transport=cfg.transport,
+                    host=cfg.host,
+                    port=cfg.port,
+                    client_id=cfg.client_id,
+                    scheme="http",
+                )
+                payload = _gateway_get(alt, "/iserver/auth/status")
+                _runtime_scheme = "http"
+                cfg = alt
+                base["scheme"] = "http"
+            except Exception as http_exc:  # noqa: BLE001
+                log.info("Client Portal Gateway HTTP status failed: %s", http_exc)
+                return base
+        else:
+            return base
+    if not isinstance(payload, dict):
+        base["detail"] = "Client Portal Gateway answered without an authentication status."
+        return base
+    _runtime_scheme = cfg.scheme
+    authenticated = bool(payload.get("authenticated"))
+    connected_flag = bool(payload.get("connected"))
+    if authenticated and connected_flag:
+        try:
+            _gateway_get(cfg, "/iserver/accounts")
+        except Exception as exc:  # noqa: BLE001
+            log.info("IBKR accounts preflight failed: %s", exc)
+        base.update(
+            {
+                "connected": True,
+                "authenticated": True,
+                "detail": f"IBKR connected through {cfg.label()}.",
+            }
+        )
+        return base
+    if connected_flag and not authenticated:
+        base["detail"] = (
+            f"Client Portal Gateway at {cfg.host}:{cfg.port} is running, but the IBKR session is not logged in. "
+            "Option quotes are blank."
+        )
+        return base
+    base["detail"] = (
+        f"Client Portal Gateway at {cfg.host}:{cfg.port} is not authenticated. Option quotes are blank."
+    )
+    return base
+
+
+def _gateway_contract(conid: int) -> dict[str, Any]:
+    cfg = _active_gateway_cfg()
+    payload = _gateway_get(cfg, f"/iserver/contract/{conid}/info")
+    if not isinstance(payload, dict):
+        raise RuntimeError("contract info missing")
+    return {
+        "conid": int(payload.get("con_id") or payload.get("conid") or conid),
+        "symbol": payload.get("symbol") or payload.get("local_symbol"),
+        "exchange": payload.get("exchange") or payload.get("listingExchange"),
+        "listingExchange": payload.get("listingExchange"),
+        "secType": payload.get("instrument_type") or payload.get("secType"),
+        "name": payload.get("company_name") or payload.get("companyName"),
+    }
+
+
+def _gateway_search(item: Underlying) -> dict[str, Any] | None:
+    cfg = _active_gateway_cfg()
+    # Derivative discovery requires a search before strikes or contract info.
+    payload = _gateway_get(
+        cfg,
+        "/iserver/secdef/search",
+        {"symbol": item.ib_opt_symbol, "secType": item.ib_sec_type},
+    )
+    rows = payload if isinstance(payload, list) else []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            conid = int(row.get("conid"))
+        except (TypeError, ValueError):
+            continue
+        if conid == item.conid:
+            return row
+    return None
+
+
+def _opt_months(search_row: dict[str, Any]) -> tuple[str, list[str]]:
+    sections = search_row.get("sections") or []
+    chosen_type = "OPT"
+    months: list[str] = []
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        sec_type = str(section.get("secType") or "")
+        if sec_type not in {"OPT", "FOP"}:
+            continue
+        raw = str(section.get("months") or "")
+        found = [part.strip() for part in raw.split(";") if part.strip()]
+        if found:
+            chosen_type = sec_type
+            months = found
+            if sec_type == "OPT":
+                break
+    return chosen_type, months
+
+
+def _gateway_expiries(item: Underlying) -> list[dict[str, Any]]:
+    search_row = _gateway_search(item)
+    if not search_row:
+        return []
+    sec_type, months = _opt_months(search_row)
+    if not months:
+        return []
+    found: dict[str, dict[str, Any]] = {}
+    # One mid-chain probe per month is enough to learn maturity dates and weekly classes.
+    for month in months[:16]:
+        strikes = _gateway_strikes(item.conid, sec_type, month, item.ib_exchange)
+        sample = _sample_strike(strikes)
+        if sample is None:
+            continue
+        for contract in _gateway_contracts(item.conid, sec_type, month, sample, item.ib_exchange):
+            expiry = _expiry_from_contract(item, contract)
+            if expiry:
+                found[expiry["id"]] = expiry
+    return list(found.values())
+
+
+def _gateway_strikes(conid: int, sec_type: str, month: str, exchange: str) -> list[float]:
+    cfg = _active_gateway_cfg()
+    payload = _gateway_get(
+        cfg,
+        "/iserver/secdef/strikes",
+        {"conid": str(conid), "sectype": sec_type, "month": month, "exchange": exchange},
+    )
+    if not isinstance(payload, dict):
+        return []
+    values = []
+    for side in ("call", "put"):
+        for item in payload.get(side) or []:
+            number = parse_number(item)
+            if number is not None:
+                values.append(number)
+    return sorted(set(values))
+
+
+def _sample_strike(strikes: list[float]) -> float | None:
+    if not strikes:
+        return None
+    return strikes[len(strikes) // 2]
+
+
+def _gateway_contracts(
+    conid: int,
+    sec_type: str,
+    month: str,
+    strike: float,
+    exchange: str,
+) -> list[dict[str, Any]]:
+    cfg = _active_gateway_cfg()
+    payload = _gateway_get(
+        cfg,
+        "/iserver/secdef/info",
+        {
+            "conid": str(conid),
+            "secType": sec_type,
+            "month": month,
+            "strike": str(strike),
+            "exchange": exchange,
+        },
+    )
+    if isinstance(payload, list):
+        return [row for row in payload if isinstance(row, dict)]
+    if isinstance(payload, dict):
+        return [payload]
+    return []
+
+
+def _expiry_from_contract(item: Underlying, contract: dict[str, Any]) -> dict[str, Any] | None:
+    maturity = str(contract.get("maturityDate") or "").strip()
+    trading_class = str(contract.get("tradingClass") or "").strip().upper()
+    if not maturity:
+        return None
+    weekly = trading_class.endswith("W") or trading_class == item.weekly_class
+    label = _label_maturity(maturity)
+    return {
+        "id": f"{maturity}:{trading_class or ('W' if weekly else 'M')}",
+        "label": f"{label} · {'Weekly' if weekly else 'Monthly'}",
+        "kind": "weekly" if weekly else "monthly",
+        "maturity": maturity,
+        "tradingClass": trading_class,
+        "month": _month_token(maturity),
+        "sortDate": _sort_date(maturity),
+    }
+
+
+def _label_maturity(maturity: str) -> str:
+    if len(maturity) == 8 and maturity.isdigit():
+        try:
+            return datetime.strptime(maturity, "%Y%m%d").strftime("%d-%b-%y")
+        except ValueError:
+            return maturity
+    return maturity
+
+
+def _sort_date(maturity: str) -> str:
+    if len(maturity) == 8 and maturity.isdigit():
+        return f"{maturity[:4]}-{maturity[4:6]}-{maturity[6:]}"
+    return maturity
+
+
+def _month_token(maturity: str) -> str:
+    if len(maturity) >= 6 and maturity[:6].isdigit():
+        try:
+            return datetime.strptime(maturity[:6], "%Y%m").strftime("%b%y").upper()
+        except ValueError:
+            return maturity
+    return maturity
+
+
+def _gateway_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
+    expiries = expiries_for(item)
+    chosen = next((row for row in expiries if row["id"] == expiry_id), None)
+    if chosen is None:
+        return {"rows": [], "asOf": None, "source": "IBKR"}
+    search_row = _gateway_search(item)
+    if not search_row:
+        return {"rows": [], "asOf": None, "source": "IBKR"}
+    sec_type, _months = _opt_months(search_row)
+    month = chosen.get("month") or _month_token(str(chosen.get("maturity") or ""))
+    strikes = _gateway_strikes(item.conid, sec_type, month, item.ib_exchange)
+    contracts: dict[tuple[float, str], int] = {}
+
+    def resolve_strike(strike: float) -> None:
+        for contract in _gateway_contracts(item.conid, sec_type, month, strike, item.ib_exchange):
+            maturity = str(contract.get("maturityDate") or "")
+            trading_class = str(contract.get("tradingClass") or "").upper()
+            if maturity != chosen.get("maturity"):
+                continue
+            if chosen.get("tradingClass") and trading_class and trading_class != chosen.get("tradingClass"):
+                continue
+            right = str(contract.get("right") or "").upper()[:1]
+            try:
+                opt_conid = int(contract.get("conid"))
+            except (TypeError, ValueError):
+                continue
+            if right in {"C", "P"}:
+                contracts[(strike, right)] = opt_conid
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(resolve_strike, strikes))
+
+    conids = sorted(set(contracts.values()))
+    snaps = _snapshot(conids, SNAPSHOT_FIELDS) if conids else {}
+    rows = []
+    for strike in strikes:
+        call_id = contracts.get((strike, "C"))
+        put_id = contracts.get((strike, "P"))
+        if call_id is None and put_id is None:
+            continue
+        rows.append(
+            {
+                "strike": strike,
+                "call": side_from_snapshot(snaps.get(call_id)) if call_id else blank_side(),
+                "put": side_from_snapshot(snaps.get(put_id)) if put_id else blank_side(),
+            }
+        )
+    return {
+        "rows": rows,
+        "asOf": datetime.utcnow().isoformat() + "Z",
+        "source": "IBKR",
+    }
+
+
+def _snapshot(conids: list[int], fields: str) -> dict[int, dict[str, Any]]:
+    if not conids:
+        return {}
+    cfg = _active_gateway_cfg()
+    if ibkr_config.current().transport == "tws":
+        return _tws_snapshot(conids)
+    out: dict[int, dict[str, Any]] = {}
+    for start in range(0, len(conids), 40):
+        batch = conids[start : start + 40]
+        joined = ",".join(str(conid) for conid in batch)
+        # First request opens the stream. Later requests carry the fields.
+        _gateway_get(cfg, "/iserver/marketdata/snapshot", {"conids": joined, "fields": fields})
+        payload: Any = None
+        for _attempt in range(4):
+            time.sleep(0.35)
+            payload = _gateway_get(cfg, "/iserver/marketdata/snapshot", {"conids": joined, "fields": fields})
+            if _snapshot_ready(payload):
+                break
+        if not isinstance(payload, list):
+            continue
+        for row in payload:
+            if not isinstance(row, dict):
+                continue
+            try:
+                conid = int(row.get("conid") or row.get("conidEx") or 0)
+            except (TypeError, ValueError):
+                continue
+            if conid:
+                out[conid] = row
+    return out
+
+
+def _snapshot_ready(payload: Any) -> bool:
+    if not isinstance(payload, list) or not payload:
+        return False
+    for row in payload:
+        if not isinstance(row, dict):
+            return False
+        if any(key in row for key in ("31", "84", "86", "7633", "6509")):
+            return True
+    return False
+
+
+def _ensure_tws() -> Any:
+    global _tws_ib
+    from ib_async import IB
+
+    cfg = ibkr_config.current()
+    with _tws_lock:
+        if _tws_ib is not None and _tws_ib.isConnected():
+            return _tws_ib
+        ib = IB()
+        ib.connect(
+            cfg.host,
+            cfg.port,
+            clientId=cfg.client_id,
+            timeout=2.5,
+            readonly=True,
+        )
+        ib.reqMarketDataType(1)
+        _tws_ib = ib
+        return ib
+
+
+def _drop_tws() -> None:
+    global _tws_ib
+    with _tws_lock:
+        if _tws_ib is not None:
+            try:
+                _tws_ib.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+        _tws_ib = None
+
+
+def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
+    base = {
+        "connected": False,
+        "authenticated": False,
+        "transport": "tws",
+        "host": cfg.host,
+        "port": cfg.port,
+        "scheme": None,
+        "label": cfg.label(),
+        "clientId": cfg.client_id,
+        "detail": f"IBKR disconnected. TWS at {cfg.host}:{cfg.port} is not reachable. Option quotes are blank.",
+    }
+    try:
+        ib = _ensure_tws()
+    except Exception as exc:  # noqa: BLE001
+        log.info("TWS connect failed: %s", exc)
+        _drop_tws()
+        return base
+    if ib.isConnected():
+        base.update({"connected": True, "authenticated": True, "detail": f"IBKR connected through {cfg.label()}."})
+        return base
+    return base
+
+
+def _tws_contract(item: Underlying) -> dict[str, Any]:
+    from ib_async import Contract
+
+    ib = _ensure_tws()
+    details = ib.reqContractDetails(Contract(conId=item.conid, exchange=item.ib_exchange))
+    if not details:
+        raise RuntimeError("no contract details")
+    contract = details[0].contract
+    return {
+        "conid": int(contract.conId),
+        "symbol": contract.symbol,
+        "exchange": contract.exchange or contract.primaryExchange,
+        "listingExchange": contract.primaryExchange,
+        "secType": contract.secType,
+        "name": details[0].longName,
+    }
+
+
+def _tws_expiries(item: Underlying) -> list[dict[str, Any]]:
+    ib = _ensure_tws()
+    chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
+    found: dict[str, dict[str, Any]] = {}
+    for chain in chains:
+        exchange = str(chain.exchange or "")
+        if exchange and exchange not in {item.ib_exchange, "SMART"}:
+            continue
+        trading_class = str(chain.tradingClass or "").upper()
+        weekly = trading_class.endswith("W") or trading_class == item.weekly_class
+        for expiry in chain.expirations or []:
+            maturity = str(expiry)
+            expiry_id = f"{maturity}:{trading_class or ('W' if weekly else 'M')}"
+            found[expiry_id] = {
+                "id": expiry_id,
+                "label": f"{_label_maturity(maturity)} · {'Weekly' if weekly else 'Monthly'}",
+                "kind": "weekly" if weekly else "monthly",
+                "maturity": maturity,
+                "tradingClass": trading_class,
+                "month": maturity[:6],
+                "multiplier": str(chain.multiplier or ""),
+                "exchange": exchange or item.ib_exchange,
+                "sortDate": _sort_date(maturity),
+            }
+    return list(found.values())
+
+
+def _tws_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
+    from ib_async import FuturesOption, Option
+
+    chosen = next((row for row in expiries_for(item) if row["id"] == expiry_id), None)
+    if chosen is None:
+        return {"rows": [], "asOf": None, "source": "IBKR"}
+    ib = _ensure_tws()
+    chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
+    strikes: list[float] = []
+    multiplier = str(chosen.get("multiplier") or "")
+    exchange = str(chosen.get("exchange") or item.ib_exchange)
+    trading_class = str(chosen.get("tradingClass") or "")
+    for chain in chains:
+        if trading_class and str(chain.tradingClass or "").upper() != trading_class:
+            continue
+        if chosen.get("maturity") not in (chain.expirations or []) and str(chosen.get("maturity")) not in [
+            str(value) for value in (chain.expirations or [])
+        ]:
+            continue
+        strikes = [float(strike) for strike in (chain.strikes or [])]
+        multiplier = multiplier or str(chain.multiplier or "")
+        exchange = str(chain.exchange or exchange)
+        break
+    if not strikes:
+        return {"rows": [], "asOf": None, "source": "IBKR"}
+
+    factories = (FuturesOption, Option) if item.kind == "index" else (Option,)
+    qualified = []
+    for factory in factories:
+        contracts = []
+        for strike in strikes:
+            for right in ("C", "P"):
+                contracts.append(
+                    factory(
+                        item.ib_opt_symbol,
+                        str(chosen.get("maturity")),
+                        float(strike),
+                        right,
+                        exchange,
+                        multiplier=multiplier,
+                        currency="HKD",
+                        tradingClass=trading_class,
+                    )
+                )
+        qualified = [contract for contract in ib.qualifyContracts(*contracts) if getattr(contract, "conId", 0)]
+        if qualified:
+            break
+    live = [contract for contract in qualified if getattr(contract, "conId", 0)]
+    snaps = _tws_option_quotes(ib, live)
+    by_key: dict[tuple[float, str], dict[str, Any]] = {}
+    for contract in live:
+        right = str(contract.right or "").upper()[:1]
+        by_key[(float(contract.strike), right)] = snaps.get(int(contract.conId)) or blank_side()
+    rows = []
+    for strike in strikes:
+        call = by_key.get((float(strike), "C"))
+        put = by_key.get((float(strike), "P"))
+        if call is None and put is None:
+            continue
+        rows.append({"strike": float(strike), "call": call or blank_side(), "put": put or blank_side()})
+    return {"rows": rows, "asOf": datetime.utcnow().isoformat() + "Z", "source": "IBKR"}
+
+
+def _tws_snapshot(conids: list[int]) -> dict[int, dict[str, Any]]:
+    from ib_async import Contract
+
+    ib = _ensure_tws()
+    contracts = [Contract(conId=conid) for conid in conids]
+    qualified = ib.qualifyContracts(*contracts)
+    tickers = ib.reqTickers(*[contract for contract in qualified if getattr(contract, "conId", 0)])
+    out: dict[int, dict[str, Any]] = {}
+    for ticker in tickers:
+        conid = int(ticker.contract.conId)
+        last = _clean_float(ticker.last)
+        out[conid] = {
+            "31": last,
+            "84": _clean_float(ticker.bid),
+            "86": _clean_float(ticker.ask),
+            "82": None,
+            "83": None,
+            "70": _clean_float(ticker.high),
+            "71": _clean_float(ticker.low),
+            "87": _clean_float(ticker.volume),
+            "7295": _clean_float(ticker.open),
+            "7741": _clean_float(ticker.close),
+            "6509": None,
+        }
+    return out
+
+
+def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any]]:
+    out: dict[int, dict[str, Any]] = {}
+    tickers = []
+    for contract in contracts:
+        tickers.append(ib.reqMktData(contract, "100,101,106", snapshot=True))
+    ib.sleep(1.2)
+    for ticker in tickers:
+        conid = int(ticker.contract.conId)
+        right = str(ticker.contract.right or "").upper()[:1]
+        oi = ticker.callOpenInterest if right == "C" else ticker.putOpenInterest
+        iv = None
+        greeks = ticker.modelGreeks or ticker.bidGreeks or ticker.askGreeks or ticker.lastGreeks
+        if greeks is not None:
+            iv = _clean_float(getattr(greeks, "impliedVol", None))
+        volume = _clean_float(ticker.volume)
+        out[conid] = {
+            "bid": _clean_float(ticker.bid),
+            "ask": _clean_float(ticker.ask),
+            "last": _clean_float(ticker.last),
+            "volume": None if volume is None else int(volume),
+            "openInterest": None if _clean_float(oi) is None else int(oi),
+            "impliedVolatility": None if iv is None else (iv * 100.0 if 0 < iv <= 1 else iv),
+        }
+    for contract in contracts:
+        try:
+            ib.cancelMktData(contract)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _clean_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number) or math.isinf(number):
+        return None
+    # IB uses -1 for a missing bid/ask/last.
+    if number < 0:
+        return None
+    return number
+
+
+def book_quotes() -> list[dict[str, Any]]:
+    return [quote_for(item) for item in BOOK]

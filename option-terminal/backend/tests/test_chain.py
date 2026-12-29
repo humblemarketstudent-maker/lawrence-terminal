@@ -1,10 +1,10 @@
-from app.hkex import _side
-from app.service import merge_expiries, options_for
+from app.ibkr_parse import parse_iv, parse_last, quote_from_snapshot, side_from_snapshot
+from app.service import board, options_for
 from app.symbols import resolve
 
 
-def test_option_side_does_not_invent_missing_fields():
-    side = _side({"bd": "", "as": "", "ls": "", "vo": "", "oi": "256", "iv": "22.0"})
+def test_missing_ibkr_fields_stay_blank():
+    side = side_from_snapshot({"84": "", "86": None, "31": "C12.5", "87": "", "7638": "256", "7633": "22.0"})
     assert side["bid"] is None
     assert side["ask"] is None
     assert side["last"] is None
@@ -13,70 +13,88 @@ def test_option_side_does_not_invent_missing_fields():
     assert side["impliedVolatility"] == 22.0
 
 
-def test_missing_hkex_chain_is_reported_unavailable(monkeypatch):
-    item = resolve("700")
-    assert item is not None
-
-    def boom(_ats):
-        raise RuntimeError("feed down")
-
-    monkeypatch.setattr("app.service.hkex.option_expiries", boom)
-    monkeypatch.setattr("app.service.hkex.weekly_option_expiries", boom)
-    payload = options_for(item)
-    assert payload["available"] is False
-    assert payload["rows"] == []
-    assert "unavailable" in (payload["reason"] or "").lower()
-    assert "Tencent" in (payload["reason"] or "")
+def test_prior_close_prefix_is_not_treated_as_last():
+    price, prefix = parse_last("C401.2")
+    assert price == 401.2
+    assert prefix == "C"
+    quote = quote_from_snapshot({"31": "C401.2", "7741": ""})
+    assert quote["price"] is None
+    assert quote["previousClose"] == 401.2
 
 
-def test_weekly_expiries_are_merged_in_date_order_and_labeled():
-    merged = merge_expiries(
-        [
-            {"id": "122026", "label": "Dec-26"},
-            {"id": "012027", "label": "Jan-27"},
-            {"id": "122031", "label": "Dec-31"},
-        ],
-        [
-            {"id": "31122026", "label": "31-Dec-26"},
-            {"id": "08012027", "label": "08-Jan-27"},
-        ],
-    )
-    assert [row["id"] for row in merged] == ["122026", "31122026", "08012027", "012027", "122031"]
-    assert [row["kind"] for row in merged] == ["monthly", "weekly", "weekly", "monthly", "monthly"]
-    assert merged[1]["label"] == "31-Dec-26 W"
-    assert merged[2]["label"] == "08-Jan-27 W"
-    assert merged[4]["label"] == "Dec-31"
-    assert merged[4]["kind"] == "monthly"
+def test_iv_decimal_ratio_becomes_percent_and_missing_stays_missing():
+    assert parse_iv(None) is None
+    assert parse_iv("") is None
+    assert parse_iv("0.255") == 25.5
+    assert parse_iv("31.2") == 31.2
 
 
-def test_weekly_chain_uses_weekly_hkats_code(monkeypatch):
-    item = resolve("700")
-    assert item is not None
-    seen: dict[str, str] = {}
-
+def test_disconnected_board_blanks_quotes_and_does_not_use_hkex_options(monkeypatch):
     monkeypatch.setattr(
-        "app.service.hkex.option_expiries",
-        lambda _ats: [{"id": "122026", "label": "Dec-26"}],
+        "app.service.ibkr.status",
+        lambda force=False: {
+            "connected": False,
+            "detail": "IBKR disconnected. Client Portal Gateway at 127.0.0.1:5000 is not reachable. Option quotes are blank.",
+            "transport": "cpgateway",
+            "host": "127.0.0.1",
+            "port": 5000,
+        },
     )
     monkeypatch.setattr(
-        "app.service.hkex.weekly_option_expiries",
-        lambda _ats: [{"id": "31122026", "label": "31-Dec-26"}],
+        "app.ibkr.status",
+        lambda force=False: {
+            "connected": False,
+            "detail": "IBKR disconnected. Client Portal Gateway at 127.0.0.1:5000 is not reachable. Option quotes are blank.",
+            "transport": "cpgateway",
+            "host": "127.0.0.1",
+            "port": 5000,
+        },
     )
 
-    def fake_chain(ats, expiry_id):
-        seen["ats"] = ats
-        seen["expiry"] = expiry_id
-        return {
-            "asOf": "28/12/2026 15:59",
+    def boom(*_args, **_kwargs):
+        raise AssertionError("HKEX option quotes must not be used")
+
+    monkeypatch.setattr("app.hkex.option_chain", boom)
+    monkeypatch.setattr("app.hkex.option_expiries", boom)
+    monkeypatch.setattr("app.hkex.weekly_option_expiries", boom)
+
+    payload = board()
+    assert payload["ibkr"]["connected"] is False
+    assert len(payload["panels"]) == 8
+    for panel in payload["panels"]:
+        assert panel["quote"]["price"] is None
+        assert panel["quote"]["status"] == "unavailable"
+        assert panel["options"]["available"] is False
+        assert panel["options"]["rows"] == []
+        assert panel["options"]["expiries"] == []
+        assert "IBKR" in (panel["options"]["reason"] or "")
+        assert panel["underlying"]["conid"]
+
+
+def test_connected_chain_keeps_blank_ibkr_fields(monkeypatch):
+    item = resolve("700")
+    assert item is not None
+    monkeypatch.setattr("app.service.ibkr.status", lambda force=False: {"connected": True, "detail": "IBKR connected"})
+    monkeypatch.setattr(
+        "app.service.ibkr.expiries_for",
+        lambda _item: [
+            {"id": "20261230:TCH", "label": "30-Dec-26 · Monthly", "kind": "monthly"},
+            {"id": "20261231:TCHW", "label": "31-Dec-26 · Weekly", "kind": "weekly"},
+        ],
+    )
+    monkeypatch.setattr(
+        "app.service.ibkr.chain_for",
+        lambda _item, _expiry: {
+            "asOf": "2026-12-28T08:00:00Z",
             "rows": [
                 {
                     "strike": 360.0,
                     "call": {
                         "bid": 1.15,
                         "ask": 1.3,
-                        "last": 1.15,
+                        "last": None,
                         "volume": 10,
-                        "openInterest": 20,
+                        "openInterest": None,
                         "impliedVolatility": 27.0,
                     },
                     "put": {
@@ -89,35 +107,12 @@ def test_weekly_chain_uses_weekly_hkats_code(monkeypatch):
                     },
                 }
             ],
-        }
-
-    monkeypatch.setattr("app.service.hkex.option_chain", fake_chain)
-    payload = options_for(item, "31122026")
-    assert seen == {"ats": "TCHW", "expiry": "31122026"}
+        },
+    )
+    payload = options_for(item, "20261231:TCHW")
     assert payload["available"] is True
     assert payload["expiry"]["kind"] == "weekly"
-    assert payload["expiry"]["label"] == "31-Dec-26 W"
-    assert payload["rows"][0]["put"]["bid"] is None
-
-
-def test_missing_weekly_chain_is_reported_unavailable(monkeypatch):
-    item = resolve("HSI")
-    assert item is not None
-    monkeypatch.setattr(
-        "app.service.hkex.option_expiries",
-        lambda _ats: [{"id": "122026", "label": "Dec-26"}],
-    )
-    monkeypatch.setattr(
-        "app.service.hkex.weekly_option_expiries",
-        lambda _ats: [{"id": "08012027", "label": "08-Jan-27"}],
-    )
-    monkeypatch.setattr(
-        "app.service.hkex.option_chain",
-        lambda _ats, _expiry: {"asOf": None, "rows": []},
-    )
-    payload = options_for(item, "08012027")
-    assert payload["available"] is False
-    assert payload["rows"] == []
-    assert payload["expiries"][1]["kind"] == "weekly"
-    assert "weekly" in (payload["reason"] or "").lower()
-    assert "08-Jan-27 W" in (payload["reason"] or "")
+    assert payload["source"] == "IBKR"
+    assert payload["rows"][0]["call"]["last"] is None
+    assert payload["rows"][0]["call"]["openInterest"] is None
+    assert payload["rows"][0]["put"]["impliedVolatility"] is None

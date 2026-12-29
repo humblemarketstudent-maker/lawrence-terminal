@@ -51,11 +51,15 @@ export function IvSmileChart({
   expiryLabel,
   spot,
   formatStrike,
+  emptyMessage,
+  compact = false,
 }: {
   rows: ChainRow[];
   expiryLabel: string;
   spot: number | null;
   formatStrike: (value: number) => string;
+  emptyMessage?: string;
+  compact?: boolean;
 }) {
   const series = useMemo(() => ivSeries(rows), [rows]);
   const points = [...series.calls, ...series.puts];
@@ -69,8 +73,8 @@ export function IvSmileChart({
           <span className="text-[10px] uppercase tracking-[0.16em] text-amber">Strike · IV</span>
           <span className="text-[11px] text-muted">{expiryLabel}</span>
         </div>
-        <div className="px-3 py-6 text-[12px] text-muted">
-          HKEX did not publish implied volatility for this expiry. No IV points are plotted.
+        <div className={`px-3 text-[12px] text-muted ${compact ? "py-3" : "py-6"}`}>
+          {emptyMessage || "IBKR did not publish implied volatility for this expiry. No IV points are plotted."}
         </div>
       </section>
     );
@@ -102,7 +106,7 @@ export function IvSmileChart({
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-2 py-1">
         <span className="text-[10px] uppercase tracking-[0.16em] text-amber">Strike · IV</span>
         <span className="text-[11px] text-muted">{expiryLabel}</span>
-        <span className="text-[10px] text-dim">HKEX published IV · missing IV omitted</span>
+        <span className="text-[10px] text-dim">IBKR IV · missing IV omitted</span>
         <span className="ml-auto flex items-center gap-3 text-[10px]">
           <span className="flex items-center gap-1 text-up">
             <span className="inline-block h-1.5 w-3 bg-up" /> Calls {series.calls.length}
@@ -112,7 +116,7 @@ export function IvSmileChart({
           </span>
         </span>
       </div>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block h-[220px] w-full" role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className={`block w-full ${compact ? "h-[92px]" : "h-[220px]"}`} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
         <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
         {yTicks.map((tick) => {
           const y = yOf(tick);

@@ -5,13 +5,16 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from app.service import book, desk
+from app import ibkr, ibkr_config
+from app.service import board, book, desk, underlying_view
 from app.symbols import resolve
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -45,7 +48,7 @@ def _frontend_dist() -> Path | None:
 
 FRONTEND_DIST = _frontend_dist()
 
-app = FastAPI(title="Option Terminal", version="1.0.0")
+app = FastAPI(title="Option Terminal", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -53,6 +56,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class IbkrConfigIn(BaseModel):
+    transport: str = Field(default="cpgateway")
+    host: str = Field(default="127.0.0.1")
+    port: int = Field(default=5000)
+    clientId: int | None = None
+    scheme: str | None = None
 
 
 @app.exception_handler(Exception)
@@ -67,11 +78,19 @@ async def unhandled(_request, exc: Exception):
 
 
 def _health() -> dict:
+    link = ibkr.status()
     return {
         "ok": True,
         "service": "option-terminal",
         "name": "Option Terminal",
         "health": "/api/health",
+        "ibkr": {
+            "connected": bool(link.get("connected")),
+            "transport": link.get("transport"),
+            "host": link.get("host"),
+            "port": link.get("port"),
+            "detail": link.get("detail"),
+        },
     }
 
 
@@ -81,9 +100,42 @@ def health():
     return _health()
 
 
+@app.get("/api/ibkr/status")
+def api_ibkr_status():
+    return ibkr.status(force=True)
+
+
+@app.get("/api/ibkr/config")
+def api_ibkr_config():
+    return ibkr_config.current().as_dict()
+
+
+@app.post("/api/ibkr/config")
+def api_ibkr_config_update(body: IbkrConfigIn):
+    try:
+        cfg = ibkr_config.update(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ibkr.reset_status()
+    return {"config": cfg.as_dict(), "status": ibkr.status(force=True)}
+
+
 @app.get("/api/book")
 def api_book():
     return book()
+
+
+@app.get("/api/board")
+def api_board(expiries: str | None = None):
+    chosen: dict[str, str] = {}
+    if expiries:
+        for part in expiries.split(","):
+            if ":" not in part:
+                continue
+            key, value = part.split(":", 1)
+            if key and value:
+                chosen[key] = value
+    return board(chosen)
 
 
 @app.get("/api/resolve")
@@ -91,12 +143,35 @@ def api_resolve(q: str = Query("", min_length=0)):
     item = resolve(q)
     if item is None:
         raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
-    return {"id": item.id, "display": item.display, "name": item.name, "kind": item.kind}
+    return {
+        "id": item.id,
+        "display": item.display,
+        "name": item.name,
+        "kind": item.kind,
+        "conid": item.conid,
+        "exchange": item.ib_exchange,
+    }
 
 
 @app.get("/api/desk/{symbol:path}")
 def api_desk(symbol: str, expiry: str | None = None):
     payload = desk(symbol, expiry)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
+    return payload
+
+
+@app.get("/api/panel/{symbol:path}")
+def api_panel(symbol: str, expiry: str | None = None):
+    payload = desk(symbol, expiry)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
+    return payload
+
+
+@app.get("/api/underlying/{symbol:path}")
+def api_underlying(symbol: str):
+    payload = underlying_view(symbol)
     if payload is None:
         raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
     return payload

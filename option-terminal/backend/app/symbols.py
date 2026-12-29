@@ -17,6 +17,13 @@ class Underlying:
     hkex_ric: str | None
     ats: str
     aliases: tuple[str, ...]
+    conid: int
+    ib_symbol: str
+    ib_exchange: str
+    ib_sec_type: str
+    ib_opt_symbol: str
+    monthly_class: str
+    weekly_class: str
 
 
 BOOK: tuple[Underlying, ...] = (
@@ -31,6 +38,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=".HSI",
         ats="HSI",
         aliases=("HSI", "^HSI", "HANG SENG", "HANG SENG INDEX", "HSI INDEX"),
+        conid=1328298,
+        ib_symbol="HSI",
+        ib_exchange="HKFE",
+        ib_sec_type="IND",
+        ib_opt_symbol="HSI",
+        monthly_class="HSI",
+        weekly_class="HSIW",
     ),
     Underlying(
         id="HSCEI",
@@ -43,6 +57,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=".HSCE",
         ats="HHI",
         aliases=("HSCEI", "HSCE", "^HSCE", "HHI", "H SHARES", "H-SHARES", "HSCEI INDEX"),
+        conid=26792275,
+        ib_symbol="HHI",
+        ib_exchange="HKFE",
+        ib_sec_type="IND",
+        ib_opt_symbol="HHI",
+        monthly_class="HHI",
+        weekly_class="HHIW",
     ),
     Underlying(
         id="HSTECH",
@@ -55,6 +76,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=".HSTECH",
         ats="HTI",
         aliases=("HSTECH", "HSTECH.HK", "^HSTECH", "HTI", "HANG SENG TECH", "TECH INDEX"),
+        conid=439670885,
+        ib_symbol="HSTECH",
+        ib_exchange="HKFE",
+        ib_sec_type="IND",
+        ib_opt_symbol="HSTECH",
+        monthly_class="HTI",
+        weekly_class="HTIW",
     ),
     Underlying(
         id="0700.HK",
@@ -67,6 +95,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=None,
         ats="TCH",
         aliases=("700", "0700", "00700", "0700.HK", "700.HK", "00700.HK", "TCH", "TENCENT", "700 HK"),
+        conid=152791428,
+        ib_symbol="700",
+        ib_exchange="SEHK",
+        ib_sec_type="STK",
+        ib_opt_symbol="700",
+        monthly_class="TCH",
+        weekly_class="TCHW",
     ),
     Underlying(
         id="9988.HK",
@@ -79,6 +114,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=None,
         ats="ALB",
         aliases=("9988", "09988", "9988.HK", "09988.HK", "ALB", "ALIBABA", "BABA", "9988 HK"),
+        conid=391638829,
+        ib_symbol="9988",
+        ib_exchange="SEHK",
+        ib_sec_type="STK",
+        ib_opt_symbol="9988",
+        monthly_class="ALB",
+        weekly_class="ALBW",
     ),
     Underlying(
         id="1810.HK",
@@ -91,6 +133,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=None,
         ats="MIU",
         aliases=("1810", "01810", "1810.HK", "01810.HK", "MIU", "XIAOMI", "1810 HK"),
+        conid=323608988,
+        ib_symbol="1810",
+        ib_exchange="SEHK",
+        ib_sec_type="STK",
+        ib_opt_symbol="1810",
+        monthly_class="MIU",
+        weekly_class="MIUW",
     ),
     Underlying(
         id="3690.HK",
@@ -103,6 +152,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=None,
         ats="MET",
         aliases=("3690", "03690", "3690.HK", "03690.HK", "MET", "MEITUAN", "3690 HK"),
+        conid=332623976,
+        ib_symbol="3690",
+        ib_exchange="SEHK",
+        ib_sec_type="STK",
+        ib_opt_symbol="3690",
+        monthly_class="MET",
+        weekly_class="METW",
     ),
     Underlying(
         id="0005.HK",
@@ -115,6 +171,13 @@ BOOK: tuple[Underlying, ...] = (
         hkex_ric=None,
         ats="HKB",
         aliases=("5", "05", "005", "0005", "00005", "5.HK", "05.HK", "0005.HK", "00005.HK", "HKB", "HSBC", "5 HK"),
+        conid=1616390,
+        ib_symbol="5",
+        ib_exchange="SEHK",
+        ib_sec_type="STK",
+        ib_opt_symbol="5",
+        monthly_class="HKB",
+        weekly_class="HKBW",
     ),
 )
 
@@ -166,3 +229,15 @@ def get(underlying_id: str) -> Underlying | None:
 
 def book_ids() -> list[str]:
     return [item.id for item in BOOK]
+
+
+def expected_contracts() -> list[dict[str, str | int]]:
+    return [
+        {
+            "id": item.id,
+            "conid": item.conid,
+            "exchange": item.ib_exchange,
+            "symbol": item.ib_symbol,
+        }
+        for item in BOOK
+    ]

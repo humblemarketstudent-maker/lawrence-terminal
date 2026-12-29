@@ -2,26 +2,34 @@
 
 A separate dark workstation for eight Hong Kong underlyings:
 
-1. HSI index options
-2. HSCEI index options
-3. HSTECH options
-4. Tencent `0700.HK`
-5. Alibaba `9988.HK`
-6. Xiaomi `1810.HK`
-7. Meituan `3690.HK`
-8. HSBC `0005.HK`
+1. HSI index options — IBKR conid `1328298` on HKFE
+2. HSCEI / HHI index options — IBKR conid `26792275`
+3. HSTECH options — IBKR conid `439670885`
+4. Tencent `0700.HK` — IBKR conid `152791428`
+5. Alibaba `9988.HK` — IBKR conid `391638829`
+6. Xiaomi `1810.HK` — IBKR conid `323608988`
+7. Meituan `3690.HK` — IBKR conid `332623976`
+8. HSBC `0005.HK` — IBKR conid `1616390`
 
 This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, and `5` resolve to the Hong Kong listings above.
 
 ## What it shows
 
-- Index names open an options view: expiries, calls, puts, strikes, and the prices HKEX actually printed.
-- Stock names show the cash quote and the HKEX stock-option chain when that public chain is listed.
-- Monthly and weekly expiries are listed together in date order in an expiry dropdown. A weekly expiry is marked `Weekly` so it is distinct from a monthly.
-- For the selected expiry, a strike-versus-IV chart plots the implied volatility HKEX already printed on that chain. Calls and puts are separate series. A strike with no published IV is left off the chart.
-- If a public chain is missing, the screen says it is unavailable. Strikes, prices, implied volatility, and open interest are never invented.
+- Eight option-chain panels stay on screen together.
+- Each panel has its own expiry dropdown. Monthly and weekly expiries from IBKR are listed together, and weeklies are marked `Weekly`.
+- Each panel has a strike-versus-IV chart and a chain. The chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
+- Click a panel for the underlying chart, news, info, and recent trading. Stock panels also show fundamentals and short-sell figures.
+- Short-sell figures come from the live HKEX daily short-selling turnover report, the stock's HKEX daily turnover, and the SFC weekly aggregated short-position CSV. Each figure keeps its report date.
 
-Quotes and chains come from HKEX public delayed market-data widgets. Weekly contracts use the HKEX weekly HKATS codes (`HSIW`, `HHIW`, `HTIW`, `TCHW`, `ALBW`, `MIUW`, `METW`, `HKBW`). Yahoo Finance is used only as a quote fallback. No API key is required. The page does not claim Bloomberg or Reuters data.
+## Quotes
+
+Option bid, ask, last, volume, open interest, and implied volatility come from IBKR Client Portal Gateway or TWS on the Windows PC. The default target is Client Portal Gateway at `127.0.0.1:5000`. Host, port, and transport are configurable in the header.
+
+When Gateway or TWS is down, or the session is not logged in, quotes stay blank and the screen says IBKR is disconnected. There is no delayed HKEX option-quote fallback. Prices, implied volatility, and open interest are never invented.
+
+Underlying chart, news, fundamentals, and short-sell reports use public sources and are labeled as such. They are not option quotes.
+
+Windows setup notes are in [WINDOWS.md](WINDOWS.md).
 
 ## Run locally
 
@@ -41,18 +49,26 @@ npm run dev
 
 Open [http://127.0.0.1:4318](http://127.0.0.1:4318).
 
+Optional environment variables:
+
+- `IBKR_TRANSPORT` — `cpgateway` (default) or `tws`
+- `IBKR_HOST` — default `127.0.0.1`
+- `IBKR_PORT` — default `5000` for Client Portal Gateway, or `7496` when transport is `tws`
+- `IBKR_CLIENT_ID` — TWS client id, default `19`
+- `IBKR_SCHEME` — `https` (default) or `http`
+
 ## Docker
 
 From `option-terminal/`:
 
 ```bash
 docker build -t option-terminal .
-docker run --rm -p 10000:10000 -e PORT=10000 option-terminal
+docker run --rm -p 10000:10000 -e PORT=10000 -e IBKR_HOST=host.docker.internal -e IBKR_PORT=5000 option-terminal
 ```
 
 The process binds `0.0.0.0:$PORT`. Health checks: `/api/health` and `/health`.
 
-This folder is meant to be its own Render web service. Creating that service is a separate step.
+This folder is meant to be its own Render web service. Creating that service is a separate step. A hosted container cannot see Client Portal Gateway on your Windows PC unless that gateway is reachable from the container, which it normally is not. Run Option Terminal on the same Windows PC as Gateway or TWS.
 
 ## Tests
 

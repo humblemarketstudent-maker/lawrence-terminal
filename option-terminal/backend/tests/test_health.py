@@ -13,6 +13,8 @@ def test_health_endpoints():
         assert body["ok"] is True
         assert body["service"] == "option-terminal"
         assert body["name"] == "Option Terminal"
+        assert "ibkr" in body
+        assert body["ibkr"]["connected"] in {True, False}
 
 
 def test_resolve_bare_codes():

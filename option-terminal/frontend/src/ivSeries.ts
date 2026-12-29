@@ -15,7 +15,7 @@ function publishedIv(value: number | null | undefined): number | null {
   return value;
 }
 
-/** Keep only strikes whose HKEX chain already printed an IV. Missing IV is omitted. */
+/** Keep only strikes whose IBKR chain already printed an IV. Missing IV is omitted. */
 export function ivSeries(rows: ChainRow[]): IvSeries {
   const calls: IvPoint[] = [];
   const puts: IvPoint[] = [];

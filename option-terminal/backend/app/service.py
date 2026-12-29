@@ -1,290 +1,82 @@
-"""Assemble quotes and option chains for the eight Option Terminal names."""
+"""Assemble IBKR option panels and public underlying research."""
 
 from __future__ import annotations
 
-import calendar
 import logging
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Any
 
-from app import hkex, yahoo
+from app import hkex, ibkr, research, shortsell
 from app.symbols import BOOK, Underlying, resolve
 
 log = logging.getLogger("option-terminal")
 
 OPTIONS_NOTE = (
-    "Public HKEX delayed quotes, including weekly expiries when HKEX lists them. "
-    "A blank last, bid, ask, volume, open interest, or implied volatility means "
-    "that field was not on the exchange print. Nothing on this screen is filled in."
+    "Option bid, ask, last, volume, open interest, and implied volatility come from the IBKR session. "
+    "A blank field means IBKR did not print that value. Nothing on this screen is filled in, "
+    "and delayed HKEX option quotes are not used."
 )
-QUOTE_NOTE = "Quotes are public delayed prints from HKEX, with Yahoo Finance used only if HKEX has no price."
-UNAVAILABLE_OPTIONS = (
-    "Hong Kong options chain is unavailable for {name}. "
-    "The public HKEX feed did not return expiries or strikes for this underlying."
+DISCONNECTED_OPTIONS = (
+    "IBKR is disconnected. This chain is blank. Start Client Portal Gateway or TWS, then refresh."
 )
-UNAVAILABLE_WEEKLY_CHAIN = (
-    "The public HKEX feed did not return a chain for the {label} weekly expiry of {name}."
-)
-WEEKLY_LIST_MISS = "Weekly expiries could not be loaded from the public HKEX feed."
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _quote_from_hkex(item: Underlying) -> dict[str, Any] | None:
-    try:
-        if item.kind == "index" and item.hkex_ric:
-            row = hkex.index_quotes().get(item.hkex_ric)
-            return dict(row) if row else None
-        if item.hkex_code:
-            return hkex.stock_quote(item.hkex_code)
-    except Exception as exc:  # noqa: BLE001
-        log.info("HKEX quote %s failed: %s", item.id, exc)
-    return None
-
-
-def quote_for(item: Underlying) -> dict[str, Any]:
-    live = _quote_from_hkex(item)
-    source_note = QUOTE_NOTE
-    if live is None:
-        live = yahoo.chart_quote(item.yahoo)
-        if live is not None:
-            source_note = "HKEX did not return a price. This quote is a public Yahoo Finance delayed print."
-    if live is None or live.get("price") is None:
-        return {
-            "id": item.id,
-            "display": item.display,
-            "name": item.name,
-            "kind": item.kind,
-            "status": "unavailable",
-            "price": None,
-            "change": None,
-            "changePct": None,
-            "previousClose": None,
-            "open": None,
-            "high": None,
-            "low": None,
-            "volume": None,
-            "currency": "HKD",
-            "asOf": None,
-            "source": None,
-            "note": "No public quote was returned for this underlying.",
-        }
+def _blank_options(item: Underlying, reason: str, expiries: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     return {
-        "id": item.id,
-        "display": item.display,
-        "name": live.get("name") or item.name,
-        "kind": item.kind,
-        "status": "ok",
-        "price": live.get("price"),
-        "change": live.get("change"),
-        "changePct": live.get("changePct"),
-        "previousClose": live.get("previousClose"),
-        "open": live.get("open"),
-        "high": live.get("high"),
-        "low": live.get("low"),
-        "volume": live.get("volume"),
-        "currency": live.get("currency") or "HKD",
-        "asOf": live.get("asOf"),
-        "source": live.get("source"),
-        "note": source_note,
-    }
-
-
-def _monthly_sort_date(expiry_id: str) -> date:
-    if len(expiry_id) == 6 and expiry_id.isdigit():
-        month = int(expiry_id[:2])
-        year = int(expiry_id[2:])
-        if 1 <= month <= 12:
-            last = calendar.monthrange(year, month)[1]
-            return date(year, month, last)
-    return date.max
-
-
-def _weekly_sort_date(expiry_id: str) -> date:
-    if len(expiry_id) == 8 and expiry_id.isdigit():
-        day = int(expiry_id[:2])
-        month = int(expiry_id[2:4])
-        year = int(expiry_id[4:])
-        try:
-            return date(year, month, day)
-        except ValueError:
-            return date.max
-    return date.max
-
-
-def _weekly_label(raw: str) -> str:
-    text = (raw or "").strip()
-    if not text:
-        return "Weekly"
-    if text.upper().endswith(" W") or "WEEKLY" in text.upper():
-        return text
-    return f"{text} W"
-
-
-def merge_expiries(
-    monthly: list[dict[str, str]],
-    weekly: list[dict[str, str]],
-) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for item in monthly:
-        expiry_id = str(item.get("id") or "").strip()
-        if not expiry_id or expiry_id in seen:
-            continue
-        seen.add(expiry_id)
-        rows.append(
-            {
-                "id": expiry_id,
-                "label": str(item.get("label") or expiry_id).strip(),
-                "kind": "monthly",
-                "sortDate": _monthly_sort_date(expiry_id).isoformat(),
-            }
-        )
-    for item in weekly:
-        expiry_id = str(item.get("id") or "").strip()
-        if not expiry_id or expiry_id in seen:
-            continue
-        seen.add(expiry_id)
-        raw_label = str(item.get("label") or expiry_id).strip()
-        rows.append(
-            {
-                "id": expiry_id,
-                "label": _weekly_label(raw_label),
-                "kind": "weekly",
-                "sortDate": _weekly_sort_date(expiry_id).isoformat(),
-            }
-        )
-    rows.sort(key=lambda row: (row["sortDate"], 0 if row["kind"] == "monthly" else 1, row["id"]))
-    for row in rows:
-        row.pop("sortDate", None)
-    return rows
-
-
-def _chain_ats(item: Underlying, expiry: dict[str, Any]) -> str:
-    if expiry.get("kind") == "weekly":
-        return f"{item.ats}W"
-    return item.ats
-
-
-def _unavailable_reason(item: Underlying, expiry: dict[str, Any] | None) -> str:
-    if expiry and expiry.get("kind") == "weekly":
-        return UNAVAILABLE_WEEKLY_CHAIN.format(label=expiry.get("label") or expiry.get("id"), name=item.name)
-    return UNAVAILABLE_OPTIONS.format(name=item.name)
-
-
-def _options_payload(
-    *,
-    available: bool,
-    reason: str | None,
-    expiries: list[dict[str, Any]],
-    expiry: dict[str, Any] | None,
-    rows: list[dict[str, Any]],
-    as_of: str | None,
-    note: str,
-) -> dict[str, Any]:
-    return {
-        "available": available,
+        "available": False,
         "reason": reason,
-        "expiries": expiries,
-        "expiry": expiry,
-        "rows": rows,
-        "asOf": as_of,
-        "source": "HKEX",
-        "delayed": True,
+        "expiries": expiries or [],
+        "expiry": None,
+        "rows": [],
+        "asOf": None,
+        "source": None,
+        "delayed": False,
         "atmHint": None,
-        "note": note,
+        "note": OPTIONS_NOTE,
     }
 
 
 def options_for(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
-    monthly: list[dict[str, str]] = []
-    weekly: list[dict[str, str]] = []
-    weekly_failed = False
-    try:
-        monthly = hkex.option_expiries(item.ats)
-    except Exception as exc:  # noqa: BLE001
-        log.info("HKEX expiries %s failed: %s", item.ats, exc)
-        monthly = []
-    try:
-        weekly = hkex.weekly_option_expiries(item.ats)
-    except Exception as exc:  # noqa: BLE001
-        log.info("HKEX weekly expiries %s failed: %s", item.ats, exc)
-        weekly = []
-        weekly_failed = True
-    expiries = merge_expiries(monthly, weekly)
-    note = OPTIONS_NOTE if not weekly_failed else f"{OPTIONS_NOTE} {WEEKLY_LIST_MISS}"
+    link = ibkr.status()
+    if not link.get("connected"):
+        return _blank_options(item, link.get("detail") or DISCONNECTED_OPTIONS)
+    expiries = ibkr.expiries_for(item)
     if not expiries:
-        return _options_payload(
-            available=False,
-            reason=UNAVAILABLE_OPTIONS.format(name=item.name),
-            expiries=[],
-            expiry=None,
-            rows=[],
-            as_of=None,
-            note=note,
+        return _blank_options(
+            item,
+            f"IBKR is connected, but it did not return option expiries for {item.name}.",
         )
     chosen = next((row for row in expiries if row["id"] == expiry_id), None) or expiries[0]
-    chain_ats = _chain_ats(item, chosen)
-    try:
-        chain = hkex.option_chain(chain_ats, chosen["id"])
-    except Exception as exc:  # noqa: BLE001
-        log.info("HKEX chain %s %s failed: %s", chain_ats, chosen["id"], exc)
-        return _options_payload(
-            available=False,
-            reason=_unavailable_reason(item, chosen),
-            expiries=expiries,
-            expiry=chosen,
-            rows=[],
-            as_of=None,
-            note=note,
-        )
+    chain = ibkr.chain_for(item, chosen["id"])
     rows = chain.get("rows") or []
     if not rows:
-        return _options_payload(
-            available=False,
-            reason=_unavailable_reason(item, chosen),
-            expiries=expiries,
-            expiry=chosen,
-            rows=[],
-            as_of=chain.get("asOf"),
-            note=note,
+        payload = _blank_options(
+            item,
+            f"IBKR did not return strikes for the {chosen.get('label') or chosen['id']} expiry of {item.name}.",
+            expiries,
         )
-    return _options_payload(
-        available=True,
-        reason=None,
-        expiries=expiries,
-        expiry=chosen,
-        rows=rows,
-        as_of=chain.get("asOf"),
-        note=note,
-    )
+        payload["expiry"] = chosen
+        return payload
+    return {
+        "available": True,
+        "reason": None,
+        "expiries": expiries,
+        "expiry": chosen,
+        "rows": rows,
+        "asOf": chain.get("asOf"),
+        "source": "IBKR",
+        "delayed": False,
+        "atmHint": None,
+        "note": OPTIONS_NOTE,
+    }
 
 
-def book() -> dict[str, Any]:
-    rows = []
-    for item in BOOK:
-        quote = quote_for(item)
-        rows.append(
-            {
-                "id": item.id,
-                "display": item.display,
-                "name": item.name,
-                "shortName": item.short_name,
-                "kind": item.kind,
-                "ats": item.ats,
-                "quote": quote,
-            }
-        )
-    return {"name": "Option Terminal", "underlyings": rows, "asOf": _now()}
-
-
-def desk(raw: str, expiry_id: str | None = None) -> dict[str, Any] | None:
-    item = resolve(raw)
-    if item is None:
-        return None
-    quote = quote_for(item)
+def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
+    quote = ibkr.quote_for(item)
     options = options_for(item, expiry_id)
     if quote.get("price") is not None:
         options["atmHint"] = quote["price"]
@@ -296,8 +88,108 @@ def desk(raw: str, expiry_id: str | None = None) -> dict[str, Any] | None:
             "shortName": item.short_name,
             "kind": item.kind,
             "ats": item.ats,
+            "conid": item.conid,
+            "exchange": item.ib_exchange,
+            "ibSymbol": item.ib_symbol,
         },
         "quote": quote,
         "options": options,
         "asOf": _now(),
     }
+
+
+def board(expiries: dict[str, str] | None = None) -> dict[str, Any]:
+    chosen = expiries or {}
+    panels = [panel(item, chosen.get(item.id)) for item in BOOK]
+    return {
+        "name": "Option Terminal",
+        "ibkr": ibkr.status(),
+        "panels": panels,
+        "asOf": _now(),
+    }
+
+
+def book() -> dict[str, Any]:
+    rows = []
+    for item in BOOK:
+        quote = ibkr.quote_for(item)
+        rows.append(
+            {
+                "id": item.id,
+                "display": item.display,
+                "name": item.name,
+                "shortName": item.short_name,
+                "kind": item.kind,
+                "ats": item.ats,
+                "conid": item.conid,
+                "quote": quote,
+            }
+        )
+    return {"name": "Option Terminal", "ibkr": ibkr.status(), "underlyings": rows, "asOf": _now()}
+
+
+def _cash_turnover(item: Underlying) -> tuple[float | None, float | None, str | None]:
+    if not item.hkex_code:
+        return None, None, None
+    try:
+        quote = hkex.stock_quote(item.hkex_code)
+    except Exception as exc:  # noqa: BLE001
+        log.info("HKEX turnover %s failed: %s", item.id, exc)
+        return None, None, None
+    if not quote:
+        return None, None, None
+    return quote.get("turnover"), quote.get("volume"), quote.get("asOf")
+
+
+def underlying_view(raw: str) -> dict[str, Any] | None:
+    item = resolve(raw)
+    if item is None:
+        return None
+    chart = research.chart_bars(item.yahoo)
+    news = research.news_for(item.yahoo)
+    funds = research.fundamentals(item)
+    profile = funds.get("profile") if isinstance(funds.get("profile"), dict) else {}
+    info = research.info_for(item, chart.get("meta") or {}, profile)
+    bars = chart.get("bars") or []
+    recent = list(reversed(bars[-10:]))
+    turnover, volume, turnover_as_of = _cash_turnover(item)
+    if item.kind == "stock" and item.hkex_code:
+        shorts = shortsell.for_stock(item.hkex_code, turnover, volume)
+        if shorts.get("cashTurnover") is not None:
+            shorts["cashTurnover"]["asOf"] = turnover_as_of
+    else:
+        shorts = shortsell.not_applicable()
+    quote = ibkr.quote_for(item)
+    return {
+        "underlying": {
+            "id": item.id,
+            "display": item.display,
+            "name": item.name,
+            "shortName": item.short_name,
+            "kind": item.kind,
+            "conid": item.conid,
+            "exchange": item.ib_exchange,
+        },
+        "ibkr": ibkr.status(),
+        "quote": quote,
+        "chart": chart,
+        "news": news,
+        "info": info,
+        "recentTrading": {
+            "bars": recent,
+            "source": chart.get("source"),
+            "note": "Recent trading shows public daily bars with their dates. These are not IBKR live prints.",
+        },
+        "fundamentals": funds,
+        "shortSell": shorts,
+        "asOf": _now(),
+    }
+
+
+def desk(raw: str, expiry_id: str | None = None) -> dict[str, Any] | None:
+    item = resolve(raw)
+    if item is None:
+        return None
+    payload = panel(item, expiry_id)
+    payload["ibkr"] = ibkr.status()
+    return payload

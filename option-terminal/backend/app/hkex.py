@@ -148,6 +148,14 @@ def index_quotes() -> dict[str, dict[str, Any]]:
     return _cache.set("index-quotes", out, 20)
 
 
+def _scaled(value: Any, unit: Any) -> float | None:
+    number = parse_number(value)
+    if number is None:
+        return None
+    scale = {"K": 1_000, "M": 1_000_000, "B": 1_000_000_000, "T": 1_000_000_000_000}.get(str(unit or "").strip().upper())
+    return number * scale if scale else number
+
+
 def stock_quote(code: str) -> dict[str, Any] | None:
     key = f"stock:{code}"
     cached = _cache.get(key)
@@ -167,8 +175,8 @@ def stock_quote(code: str) -> dict[str, Any] | None:
         "open": parse_number(quote.get("op")),
         "high": parse_number(quote.get("hi")),
         "low": parse_number(quote.get("lo")),
-        "volume": parse_number(quote.get("vo")),
-        "turnover": parse_number(quote.get("am")),
+        "volume": _scaled(quote.get("vo"), quote.get("vo_u")),
+        "turnover": _scaled(quote.get("am"), quote.get("am_u")),
         "lot": parse_int(quote.get("lot")),
         "currency": quote.get("ccy") or "HKD",
         "asOf": quote.get("db_updatetime") or None,
