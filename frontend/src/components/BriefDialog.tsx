@@ -57,7 +57,7 @@ export function HelpDialog() {
     ["CSV", "Watchlist CSV exports the rows on screen, including a filtered Find."],
     ["Breadth", "ADV, DEC, UNC, and average percent change cover quoted equities in the book."],
     ["Recents", "Symbols you opened. Click one to reopen it in the current function."],
-    ["MKT", "Benchmarks, equity movers, and G10 FX sit under the function strip"],
+    ["MKT", "Benchmarks sit under the function strip. Most active, most rise, most drop, and G10 FX sit in a collapsed bar at the bottom."],
   ];
   return (
     <Modal open={helpOpen} onOpenChange={setHelpOpen} title="KEYS">

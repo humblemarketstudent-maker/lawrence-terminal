@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { BriefDialog, HelpDialog } from "./components/BriefDialog.tsx";
 import { CommandBar } from "./components/CommandBar.tsx";
 import { FunctionStrip } from "./components/FunctionStrip.tsx";
-import { MarketDashboard } from "./components/MarketDashboard.tsx";
+import { MarketDashboard, MarketMovers } from "./components/MarketDashboard.tsx";
 import { MarketPanel } from "./components/MarketPanel.tsx";
 import { NewsDrawer } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
@@ -13,7 +13,7 @@ import { marketState } from "./lib/session.ts";
 function StatusBar() {
   const { layout, setLayout, linked, setLinked, quoteMeta, newsMeta, providers, banner, loading, symbol, func, activeQuote } = useTerminal();
   return (
-    <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border px-2 text-[10px] text-dim">
+    <footer className="relative z-20 flex h-6 shrink-0 items-center gap-3 border-t border-border bg-background px-2 text-[10px] text-dim">
       <span className="text-amber">{symbol}</span>
       <span>&lt;{func}&gt;</span>
       <span>{activeQuote ? formatPrice(activeQuote.price, activeQuote.assetClass) : "—"}</span>
@@ -37,7 +37,7 @@ function StatusBar() {
           </button>
         ))}
       </span>
-      <span className="hidden xl:inline">/ command · F2-F9 functions · CB COT below · 1-4 layout · R refresh · ? help</span>
+      <span className="hidden xl:inline">/ command · F2-F9 functions · CB COT · movers · 1-4 layout · R refresh · ? help</span>
       {banner ? <span className="max-w-[40%] truncate text-amber">{banner}</span> : null}
     </footer>
   );
@@ -112,6 +112,7 @@ function Shell() {
         <Workspace />
       </div>
       <MarketPanel />
+      <MarketMovers />
       <StatusBar />
       <BriefDialog />
       <HelpDialog />
