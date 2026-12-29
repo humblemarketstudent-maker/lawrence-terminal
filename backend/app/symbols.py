@@ -71,6 +71,19 @@ DEFAULT_WATCHLIST = [
     "^KLSE", "PSEI.PS", "^VNINDEX.VN", "ASEAN40.FGI", "^NSEI", "^BSESN", "^CRSLDX",
 ]
 
+# Cash underlyings for the Hong Kong options Lawrence watches. The ASIA tab
+# lists these eight names. They are not added to DEFAULT_WATCHLIST.
+ASIA_OPTION_UNDERLYINGS = (
+    "^HSI",
+    "^HSCE",
+    "HSTECH.HK",
+    "0700.HK",
+    "9988.HK",
+    "1810.HK",
+    "3690.HK",
+    "0005.HK",
+)
+
 # Asia benchmarks that already sit at the end of DEFAULT_WATCHLIST. They remain
 # in the book. Mover ranks use every other name and do not drop equities.
 ASIA_INDEX_SYMBOLS = (
@@ -160,6 +173,7 @@ CATALOG: list[dict[str, str]] = [
     {"symbol": "9988.HK", "name": "Alibaba Group HK", "assetClass": "equity", "exchange": "HKEX", "currency": "HKD"},
     {"symbol": "3690.HK", "name": "Meituan", "assetClass": "equity", "exchange": "HKEX", "currency": "HKD"},
     {"symbol": "1810.HK", "name": "Xiaomi", "assetClass": "equity", "exchange": "HKEX", "currency": "HKD"},
+    {"symbol": "0005.HK", "name": "HSBC Holdings", "assetClass": "equity", "exchange": "HKEX", "currency": "HKD"},
     {"symbol": "ASML.AS", "name": "ASML Holding", "assetClass": "equity", "exchange": "EURONEXT", "currency": "EUR"},
     {"symbol": "SAP.DE", "name": "SAP SE", "assetClass": "equity", "exchange": "XETRA", "currency": "EUR"},
     {"symbol": "MC.PA", "name": "LVMH", "assetClass": "equity", "exchange": "EURONEXT", "currency": "EUR"},
@@ -458,6 +472,7 @@ NAME_TO_TICKER = {
     "alibaba": "9988.HK",
     "meituan": "3690.HK",
     "xiaomi": "1810.HK",
+    "hsbc": "0005.HK",
     "asml": "ASML.AS",
     "bitcoin": "BTC-USD",
     "gold": "GC=F",

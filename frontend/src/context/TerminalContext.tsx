@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api } from "../lib/api.ts";
+import { ASIA_WATCHLIST } from "../lib/asiaWatchlist.ts";
 import { parseCommand, recentTicker } from "../lib/command.ts";
 import type {
   Brief,
@@ -312,6 +313,9 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         mergeQuotes(payload.quotes.data);
         setQuoteMeta(payload.quotes.meta);
+        api.quotes([...ASIA_WATCHLIST]).then((section) => {
+          if (!cancelled) mergeQuotes(section.data);
+        }).catch(() => undefined);
         setNews(payload.news.data);
         setNewsMeta(payload.news.meta);
         setEco(payload.eco.data);
@@ -352,7 +356,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const pull = () => {
       api
-        .quotes(watchRef.current)
+        .quotes([...new Set([...watchRef.current, ...ASIA_WATCHLIST])])
         .then((section) => {
           mergeQuotes(section.data);
           setQuoteMeta(section.meta);
@@ -485,7 +489,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await api.refresh(watchRef.current, "all", frameRef.current);
+      await api.refresh([...new Set([...watchRef.current, ...ASIA_WATCHLIST])], "all", frameRef.current);
       const payload = await api.bootstrap(symbolRef.current, frameRef.current);
       mergeQuotes(payload.quotes.data);
       setQuoteMeta(payload.quotes.meta);

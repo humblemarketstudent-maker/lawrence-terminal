@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTerminal, type WatchSortKey } from "../context/TerminalContext.tsx";
 import { api } from "../lib/api.ts";
+import { ASIA_WATCHLIST } from "../lib/asiaWatchlist.ts";
 import { countsTowardBreadth } from "../lib/breadth.ts";
 import { CAP_FX_PAIRS, usdMarketCap } from "../lib/cap.ts";
 import { downloadCsv } from "../lib/csv.ts";
@@ -15,14 +16,27 @@ function displayName(quote: Quote | undefined): string {
   return quote.name || "—";
 }
 
-function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: boolean; compact: boolean }) {
+function Row({
+  symbol,
+  highlighted,
+  compact,
+  removable = true,
+  blankMissing = false,
+}: {
+  symbol: string;
+  highlighted: boolean;
+  compact: boolean;
+  removable?: boolean;
+  blankMissing?: boolean;
+}) {
   const { quotes, symbol: active, selectTicker, removeTicker } = useTerminal();
   const quote = quotes[symbol];
   const flash = useFlash(quote?.price);
   const move = formatMove(quote ?? { change: null, changePct: null, assetClass: "equity" });
   const up = (quote?.change ?? 0) >= 0;
   const tone = toneClass(move.tone);
-  const price = quote?.status === "unavailable" ? "NO DATA" : formatPrice(quote?.price, quote?.assetClass);
+  const missing = quote?.price == null;
+  const price = blankMissing && missing ? "" : quote?.status === "unavailable" ? "NO DATA" : formatPrice(quote?.price, quote?.assetClass);
   const label = quote?.label ?? symbol;
   const marked = active === symbol ? "bg-amber/10" : highlighted ? "bg-white/[0.04]" : "hover:bg-white/[0.03]";
   const bar = highlighted ? "shadow-[inset_2px_0_0_#ff9900]" : "";
@@ -54,7 +68,7 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
           </span>
           <Sparkline values={quote?.sparkline ?? []} up={up} />
         </button>
-        {compact ? (
+        {compact && removable ? (
           <button type="button" className="shrink-0 px-0.5 text-[12px] leading-none text-dim hover:text-down" aria-label={`Remove ${symbol}`} onClick={() => removeTicker(symbol)}>
             ×
           </button>
@@ -72,9 +86,11 @@ function Row({ symbol, highlighted, compact }: { symbol: string; highlighted: bo
             <div className={quote?.volumeRatio && quote.volumeRatio > 1.5 ? "text-amber" : ""}>
               {quote?.volumeRatio ? `${quote.volumeRatio.toFixed(2)}x 30d` : "—"}
             </div>
-            <button type="button" className="text-dim hover:text-down" onClick={() => removeTicker(symbol)}>
-              remove
-            </button>
+            {removable ? (
+              <button type="button" className="text-dim hover:text-down" onClick={() => removeTicker(symbol)}>
+                remove
+              </button>
+            ) : null}
           </div>
         </div>
       )}
@@ -150,14 +166,16 @@ export function Watchlist() {
   }, []);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [book, setBook] = useState<"watchlist" | "asia">("watchlist");
   const [cursor, setCursor] = useState<{ key: string; index: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const filtering = query.trim().length > 0;
+  const asia = book === "asia";
+  const bookSymbols: readonly string[] = asia ? ASIA_WATCHLIST : watchlist;
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const filtered = !needle
-      ? watchlist
-      : watchlist.filter((symbol) => {
+      ? bookSymbols
+      : bookSymbols.filter((symbol) => {
           const quote = quotes[symbol];
           const label = (quote?.label ?? deskLabel(symbol)).toLowerCase();
           const name = (quote?.name ?? "").toLowerCase();
@@ -168,25 +186,24 @@ export function Watchlist() {
     return [...filtered].sort((a, b) => {
       const left = sortValue(a, sortKey, quotes, fx);
       const right = sortValue(b, sortKey, quotes, fx);
-      if (left == null && right == null) return watchlist.indexOf(a) - watchlist.indexOf(b);
+      if (left == null && right == null) return bookSymbols.indexOf(a) - bookSymbols.indexOf(b);
       if (left == null) return 1;
       if (right == null) return -1;
       if (typeof left === "string" && typeof right === "string") {
         const compared = left.localeCompare(right) * direction;
-        return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
+        return compared || bookSymbols.indexOf(a) - bookSymbols.indexOf(b);
       }
       const compared = (Number(left) - Number(right)) * direction;
-      return compared || watchlist.indexOf(a) - watchlist.indexOf(b);
+      return compared || bookSymbols.indexOf(a) - bookSymbols.indexOf(b);
     });
-  }, [fx, query, quotes, sortDir, sortKey, watchlist]);
-  const countLabel = filtering ? `${visible.length} of ${watchlist.length}` : String(watchlist.length);
+  }, [bookSymbols, fx, query, quotes, sortDir, sortKey]);
   const breadth = useMemo(() => {
     let advancers = 0;
     let decliners = 0;
     let unchanged = 0;
     let sum = 0;
     let quoted = 0;
-    for (const symbol of watchlist) {
+    for (const symbol of bookSymbols) {
       const quote = quotes[symbol];
       if (!quote || quote.status !== "ok" || quote.changePct == null) continue;
       if (!countsTowardBreadth(symbol, quote.assetClass)) continue;
@@ -197,11 +214,11 @@ export function Watchlist() {
       else unchanged += 1;
     }
     return { advancers, decliners, unchanged, quoted, average: quoted ? sum / quoted : null };
-  }, [quotes, watchlist]);
+  }, [bookSymbols, quotes]);
   function exportCsv() {
     const day = new Date().toISOString().slice(0, 10);
     downloadCsv(
-      `lawrence-terminal-watchlist-${day}.csv`,
+      `lawrence-terminal-${asia ? "asia-" : ""}watchlist-${day}.csv`,
       ["Symbol", "Name", "Currency", "Last", "Change", "ChangePct", "Volume", "MarketCap", "AsOf"],
       visible.map((symbol) => {
         const quote = quotes[symbol];
@@ -219,7 +236,7 @@ export function Watchlist() {
       }),
     );
   }
-  const cursorKey = `${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
+  const cursorKey = `${book}\n${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
   const fallback = query.trim() ? 0 : Math.max(visible.indexOf(active), 0);
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
   const highlight = Math.min(rawHighlight, Math.max(visible.length - 1, 0));
@@ -264,10 +281,29 @@ export function Watchlist() {
     <PanelFrame
       code="MON"
       title="Watchlist"
-      extra={<span className="text-[10px] text-amber">{countLabel}</span>}
       right={<span className="text-[10px] text-dim">{quoteMeta?.source ?? ""}</span>}
     >
       <div className="absolute inset-0 flex flex-col">
+        <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-0.5 text-[10px] uppercase tracking-wide" role="tablist" aria-label="Watchlist books">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!asia}
+            className={!asia ? "px-1 text-amber" : "px-1 text-dim hover:text-foreground"}
+            onClick={() => setBook("watchlist")}
+          >
+            Watchlist
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={asia}
+            className={asia ? "px-1 text-amber" : "px-1 text-dim hover:text-foreground"}
+            onClick={() => setBook("asia")}
+          >
+            ASIA
+          </button>
+        </div>
         <div className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1">
           <Input
             value={query}
@@ -320,10 +356,17 @@ export function Watchlist() {
             Book
           </button>
         </div>
-        <div id="watchlist-rows" ref={listRef} className="min-h-0 flex-1 overflow-auto" role="listbox" aria-label="Watchlist">
+        <div id="watchlist-rows" ref={listRef} className="min-h-0 flex-1 overflow-auto" role="listbox" aria-label={asia ? "Asia watchlist" : "Watchlist"}>
           {visible.length === 0 ? <div className="px-2 py-3 text-[11px] text-dim">No match</div> : null}
           {visible.map((symbol, index) => (
-            <Row key={symbol} symbol={symbol} highlighted={index === highlight} compact={density === "compact"} />
+            <Row
+              key={symbol}
+              symbol={symbol}
+              highlighted={index === highlight}
+              compact={density === "compact"}
+              removable={!asia}
+              blankMissing={asia}
+            />
           ))}
         </div>
         <form
