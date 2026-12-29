@@ -58,14 +58,20 @@ def chart_bars(symbol: str, range_: str = "3mo", interval: str = "1d") -> dict[s
         close = _at(quote_block.get("close"), index)
         if close is None:
             continue
+        open_ = _at(quote_block.get("open"), index)
+        high = _at(quote_block.get("high"), index)
+        low = _at(quote_block.get("low"), index)
+        volume = _at(quote_block.get("volume"), index)
+        if volume in (None, 0) and open_ == high == low == close:
+            continue
         bars.append(
             {
                 "time": datetime.fromtimestamp(int(stamp), tz=timezone.utc).isoformat(),
-                "open": _at(quote_block.get("open"), index),
-                "high": _at(quote_block.get("high"), index),
-                "low": _at(quote_block.get("low"), index),
+                "open": open_,
+                "high": high,
+                "low": low,
                 "close": close,
-                "volume": _at(quote_block.get("volume"), index),
+                "volume": volume,
             }
         )
     packed = {
@@ -188,7 +194,7 @@ def info_for(item: Underlying, chart_meta: dict[str, Any], profile: dict[str, An
         "name": item.name,
         "display": item.display,
         "kind": item.kind,
-        "exchange": chart_meta.get("exchange") or item.ib_exchange,
+        "exchange": item.ib_exchange if item.kind == "index" else (chart_meta.get("exchange") or item.ib_exchange),
         "currency": chart_meta.get("currency") or "HKD",
         "ibConid": item.conid,
         "ibSymbol": item.ib_symbol,

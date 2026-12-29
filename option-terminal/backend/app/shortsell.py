@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import logging
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
+
 import httpx
 
 from app.cache import TtlCache
@@ -22,6 +25,7 @@ USER_AGENT = (
 )
 HKEX_CLOSE = "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ashtmain.htm"
 HKEX_MORNING = "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/mshtmain.htm"
+HKEX_DAYQUOT = "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{stamp}e.htm"
 SFC_PAGE = (
     "https://www.sfc.hk/en/Regulatory-functions/Market/Short-position-reporting/"
     "Aggregated-reportable-short-positions-of-specified-shares"
@@ -30,15 +34,23 @@ _DATE_RE = re.compile(r"TRADING DATE\s*:\s*(\d{1,2}\s+[A-Z]{3}\s+\d{4})", re.I)
 _ROW_RE = re.compile(
     r"^\s*(\d+)\s+(.+?)\s+([\d,]+)\s+([\d,]+)\s*$"
 )
+_DAYQUOT_ROW_RE = re.compile(
+    r"^\s*(\d+)\s+(.+?)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s*$"
+)
+_DAYQUOT_DATE_RE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+_DAYQUOT_FILE_RE = re.compile(r"d(\d{2})(\d{2})(\d{2})e\.htm", re.I)
+_SHORT_START_RE = re.compile(r'name\s*=\s*"short_selling"', re.I)
+_SHORT_END_RE = re.compile(r'name\s*=\s*"adj_short"', re.I)
+_CASH_STAMP_RE = re.compile(r"(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})")
 _CSV_RE = re.compile(
     r"https://www\.sfc\.hk/-/media/EN/pdf/spr/\d{4}/\d{2}/\d{2}/"
     r"Short_Position_Reporting_Aggregated_Data_\d{8}\.csv[^\"'\s]*"
 )
 
 
-def _client() -> httpx.Client:
+def _client(timeout: float = 25.0) -> httpx.Client:
     return httpx.Client(
-        timeout=25.0,
+        timeout=timeout,
         follow_redirects=True,
         headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
     )
@@ -110,11 +122,73 @@ def _sfc_date(text: str) -> str | None:
     return value or None
 
 
-def _fetch_text(url: str) -> str:
-    with _client() as client:
+def parse_dayquot_shortsell(text: str, source_url: str) -> dict[str, Any]:
+    start = _SHORT_START_RE.search(text or "")
+    rows: dict[str, dict[str, Any]] = {}
+    if start:
+        end = _SHORT_END_RE.search(text, start.end())
+        chunk = text[start.end() : end.start() if end else None]
+        for line in chunk.splitlines():
+            match = _DAYQUOT_ROW_RE.match(html.unescape(line))
+            if not match:
+                continue
+            code = str(int(match.group(1)))
+            rows[code] = {
+                "code": code,
+                "name": match.group(2).strip(),
+                "shares": parse_int(match.group(3)),
+                "turnover": parse_number(match.group(4)),
+            }
+    return {
+        "tradingDate": _dayquot_date(text, source_url),
+        "session": "day close",
+        "source": "HKEX",
+        "sourceUrl": source_url,
+        "rows": rows,
+        "note": (
+            "Today's HKEX short-selling page is not published yet. "
+            "Figures are the latest published HKEX daily short-selling report."
+        ),
+    }
+
+
+def _dayquot_date(text: str, source_url: str) -> str | None:
+    match = _DAYQUOT_DATE_RE.search((text or "")[:4000])
+    if match:
+        try:
+            return date(int(match.group(3)), int(match.group(2)), int(match.group(1))).isoformat()
+        except ValueError:
+            pass
+    file_match = _DAYQUOT_FILE_RE.search(source_url or "")
+    if not file_match:
+        return None
+    year, month, day = file_match.groups()
+    try:
+        return date(2000 + int(year), int(month), int(day)).isoformat()
+    except ValueError:
+        return None
+
+
+def _fetch_text(url: str, timeout: float = 25.0) -> str:
+    with _client(timeout) as client:
         response = client.get(url)
         response.raise_for_status()
         return response.text
+
+
+def _latest_dayquot() -> dict[str, Any] | None:
+    today = datetime.now(ZoneInfo("Asia/Hong_Kong")).date()
+    for offset in range(0, 14):
+        day = today - timedelta(days=offset)
+        url = HKEX_DAYQUOT.format(stamp=day.strftime("%y%m%d"))
+        try:
+            parsed = parse_dayquot_shortsell(_fetch_text(url, timeout=90.0), url)
+        except Exception as exc:  # noqa: BLE001
+            log.info("HKEX daily quotations %s failed: %s", url, exc)
+            continue
+        if parsed["rows"] and parsed.get("tradingDate"):
+            return parsed
+    return None
 
 
 def hkex_daily() -> dict[str, Any] | None:
@@ -135,6 +209,9 @@ def hkex_daily() -> dict[str, Any] | None:
         morning = parsed
     if morning:
         return _cache.set("hkex-daily", morning, 300)
+    published = _latest_dayquot()
+    if published:
+        return _cache.set("hkex-daily", published, 600)
     return None
 
 
@@ -167,14 +244,37 @@ def sfc_weekly(limit: int = 4) -> list[dict[str, Any]]:
     return _cache.set("sfc-weekly", reports, 1800)
 
 
-def for_stock(code: str, daily_turnover: float | None, daily_volume: float | None) -> dict[str, Any]:
+def _cash_date(as_of: str | None) -> str | None:
+    match = _CASH_STAMP_RE.search(as_of or "")
+    if not match:
+        return None
+    try:
+        return datetime.strptime(match.group(1).title(), "%d %b %Y").date().isoformat()
+    except ValueError:
+        return None
+
+
+def for_stock(
+    code: str,
+    daily_turnover: float | None,
+    daily_volume: float | None,
+    cash_as_of: str | None = None,
+) -> dict[str, Any]:
     stem = str(int(code)) if str(code).isdigit() else str(code)
     daily = hkex_daily()
     weekly = sfc_weekly()
     hkex_row = (daily or {}).get("rows", {}).get(stem) if daily else None
     short_turnover = hkex_row.get("turnover") if hkex_row else None
     share = None
-    if short_turnover is not None and daily_turnover not in (None, 0):
+    cash_date = _cash_date(cash_as_of)
+    report_date = None if daily is None else daily.get("tradingDate")
+    if (
+        short_turnover is not None
+        and daily_turnover not in (None, 0)
+        and cash_date
+        and report_date
+        and cash_date == report_date
+    ):
         share = short_turnover / daily_turnover * 100.0
     history = []
     for report in weekly:
@@ -217,7 +317,8 @@ def for_stock(code: str, daily_turnover: float | None, daily_volume: float | Non
             "available": bool(latest and latest.get("shares") is not None),
             "history": history,
         },
-        "note": (
+        "note": (daily or {}).get("note")
+        or (
             "Short-selling figures are the HKEX daily report and the SFC weekly CSV. "
             "A blank field means that report did not list this stock. Dates are the report dates."
         ),

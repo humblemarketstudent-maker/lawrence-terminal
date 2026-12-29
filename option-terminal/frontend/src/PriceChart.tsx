@@ -29,7 +29,7 @@ export function PriceChart({ bars, label }: { bars: Bar[]; label: string }) {
       <div className="flex items-center gap-3 border-b border-border px-2 py-1">
         <span className="text-[10px] uppercase tracking-[0.16em] text-amber">Chart</span>
         <span className="text-[11px] text-muted">{label}</span>
-        <span className="ml-auto text-[10px] text-dim">Public daily closes</span>
+        <span className="ml-auto text-[10px] text-dim">Public daily closes, not IBKR live</span>
       </div>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block h-[220px] w-full" role="img" aria-label={`${label} chart`}>
         <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />

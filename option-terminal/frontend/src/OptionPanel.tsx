@@ -25,8 +25,19 @@ export function OptionPanel({
     : "IBKR did not publish implied volatility for this expiry. No IV points are plotted.";
 
   return (
-    <article className="flex min-h-[420px] min-w-0 flex-col border border-border bg-panel">
-      <button type="button" onClick={onOpen} className="border-b border-border px-2 py-2 text-left hover:bg-white/[0.03]">
+    <article
+      className="flex min-h-[420px] min-w-0 cursor-pointer flex-col border border-border bg-panel"
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
+      <div className="border-b border-border px-2 py-2 text-left hover:bg-white/[0.03]">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[12px] text-amber">
@@ -40,7 +51,7 @@ export function OptionPanel({
           </div>
         </div>
         <div className="mt-1 text-[10px] text-dim">Click for chart, news, info, and trading</div>
-      </button>
+      </div>
 
       <div className="flex items-center gap-2 border-b border-border px-2 py-1">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-[10px] text-muted">
@@ -50,6 +61,7 @@ export function OptionPanel({
             value={options.expiry?.id ?? ""}
             disabled={!options.expiries.length}
             onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
             onChange={(event) => onExpiry(event.target.value)}
             className="h-7 min-w-0 flex-1 border border-border bg-background px-1 text-[11px] text-foreground outline-none focus:border-amber disabled:text-dim"
           >

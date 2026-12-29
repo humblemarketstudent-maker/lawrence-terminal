@@ -19,7 +19,7 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 - Each panel has its own expiry dropdown. Monthly and weekly expiries from IBKR are listed together, and weeklies are marked `Weekly`.
 - Each panel has a strike-versus-IV chart and a chain. The chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
 - Click a panel for the underlying chart, news, info, and recent trading. Stock panels also show fundamentals and short-sell figures.
-- Short-sell figures come from the live HKEX daily short-selling turnover report, the stock's HKEX daily turnover, and the SFC weekly aggregated short-position CSV. Each figure keeps its report date.
+- Short-sell figures come from the live HKEX daily short-selling turnover report, the stock's HKEX daily turnover, and the SFC weekly aggregated short-position CSV. Each figure keeps its report date. If today's HKEX short-selling page is not published yet, the latest published daily report is shown with that report's date.
 
 ## Quotes
 

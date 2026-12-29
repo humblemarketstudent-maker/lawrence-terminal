@@ -154,7 +154,7 @@ def underlying_view(raw: str) -> dict[str, Any] | None:
     recent = list(reversed(bars[-10:]))
     turnover, volume, turnover_as_of = _cash_turnover(item)
     if item.kind == "stock" and item.hkex_code:
-        shorts = shortsell.for_stock(item.hkex_code, turnover, volume)
+        shorts = shortsell.for_stock(item.hkex_code, turnover, volume, turnover_as_of)
         if shorts.get("cashTurnover") is not None:
             shorts["cashTurnover"]["asOf"] = turnover_as_of
     else:

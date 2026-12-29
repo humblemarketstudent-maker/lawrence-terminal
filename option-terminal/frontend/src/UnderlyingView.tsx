@@ -36,7 +36,9 @@ export function UnderlyingView({ view, onBack }: { view: View; onBack: () => voi
 
       {!view.ibkr.connected ? (
         <div className="mb-3 border border-down/40 bg-down/10 px-3 py-2 text-[12px] text-down">
-          IBKR DISCONNECTED. Live quotes are blank. Chart, news, fundamentals, and short-sell reports below are public sources, not option quotes.
+          {view.underlying.kind === "stock"
+            ? "IBKR DISCONNECTED. Live quotes are blank. Chart, news, fundamentals, and short-sell reports below are public sources, not option quotes."
+            : "IBKR DISCONNECTED. Live quotes are blank. Chart, news, and info below are public sources, not option quotes."}
         </div>
       ) : null}
 
