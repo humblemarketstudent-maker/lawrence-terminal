@@ -81,7 +81,7 @@ function Column({
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 flex-col border-b border-r border-border xl:h-full xl:border-b-0">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden border-b border-r border-border xl:border-b-0">
       <header className="flex h-6 shrink-0 items-center gap-2 border-b border-border px-2">
         <span className="text-[10px] text-amber">{code}</span>
         <span className="truncate text-[10px] uppercase tracking-[0.14em] text-muted">{title}</span>
@@ -160,7 +160,7 @@ export function MarketMovers() {
   const waiting = movers && !movers.ready ? `Quoting the equity book ${movers.attempted}/${movers.universe}` : null;
 
   return (
-    <section className="shrink-0 border-t border-border bg-panel" data-testid="market-movers">
+    <section className="relative z-10 shrink-0 overflow-hidden border-t border-border bg-panel" data-testid="market-movers">
       <button
         type="button"
         className="flex h-6 w-full items-center gap-2 px-2 text-left hover:bg-white/[0.03]"
@@ -180,7 +180,7 @@ export function MarketMovers() {
       {open ? (
         <div
           id="market-movers-panel"
-          className="grid max-h-[40vh] grid-cols-1 overflow-auto border-t border-border sm:grid-cols-2 xl:h-44 xl:max-h-none xl:grid-cols-4 xl:overflow-hidden"
+          className="grid max-h-[40vh] min-h-0 grid-cols-1 overflow-auto border-t border-border sm:grid-cols-2 xl:h-[182.5px] xl:max-h-none xl:grid-cols-4 xl:overflow-hidden"
           data-testid="market-movers-panel"
         >
           <Column code="ACT" title="Most active" note="volume">
