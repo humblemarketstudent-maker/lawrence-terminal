@@ -206,7 +206,7 @@ export function Watchlist() {
     for (const symbol of bookSymbols) {
       const quote = quotes[symbol];
       if (!quote || quote.status !== "ok" || quote.changePct == null) continue;
-      if (!countsTowardBreadth(symbol, quote.assetClass)) continue;
+      if (!asia && !countsTowardBreadth(symbol, quote.assetClass)) continue;
       quoted += 1;
       sum += quote.changePct;
       if (quote.changePct > 0) advancers += 1;
@@ -214,7 +214,7 @@ export function Watchlist() {
       else unchanged += 1;
     }
     return { advancers, decliners, unchanged, quoted, average: quoted ? sum / quoted : null };
-  }, [bookSymbols, quotes]);
+  }, [asia, bookSymbols, quotes]);
   function exportCsv() {
     const day = new Date().toISOString().slice(0, 10);
     downloadCsv(
@@ -237,10 +237,10 @@ export function Watchlist() {
     );
   }
   const cursorKey = `${book}\n${query}\n${sortKey}\n${sortDir}\n${query.trim() ? "" : active}`;
-  const fallback = query.trim() ? 0 : Math.max(visible.indexOf(active), 0);
+  const fallback = query.trim() ? 0 : visible.indexOf(active);
   const rawHighlight = cursor?.key === cursorKey ? cursor.index : fallback;
-  const highlight = Math.min(rawHighlight, Math.max(visible.length - 1, 0));
-  const highlightedSymbol = visible[highlight] ?? "";
+  const highlight = rawHighlight < 0 ? -1 : Math.min(rawHighlight, Math.max(visible.length - 1, 0));
+  const highlightedSymbol = highlight >= 0 ? (visible[highlight] ?? "") : "";
 
   useEffect(() => {
     if (!highlightedSymbol) return;
@@ -249,7 +249,8 @@ export function Watchlist() {
 
   function moveHighlight(delta: number) {
     const max = Math.max(visible.length - 1, 0);
-    const next = Math.min(Math.max(highlight + delta, 0), max);
+    const start = highlight < 0 ? (delta > 0 ? -1 : 0) : highlight;
+    const next = Math.min(Math.max(start + delta, 0), max);
     setCursor({ key: cursorKey, index: next });
   }
 
