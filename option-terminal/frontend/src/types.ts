@@ -104,6 +104,8 @@ export type Board = {
   asOf: string;
 };
 
+export type PanelResponse = Panel & { ibkr?: IbkrStatus };
+
 export type Bar = {
   time: string;
   open: number | null;

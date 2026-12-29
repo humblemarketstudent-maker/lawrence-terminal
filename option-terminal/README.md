@@ -15,17 +15,19 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 
 ## What it shows
 
-- Eight option-chain panels stay on screen together.
-- Each panel has its own expiry dropdown. Monthly and weekly expiries from IBKR are listed together, and weeklies are marked `Weekly`.
-- Each panel has a strike-versus-IV chart and a chain. The chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
-- Click a panel for the underlying chart, news, info, and recent trading. Stock panels also show fundamentals and short-sell figures.
+- The main screen shows one underlying's option chain. An underlying dropdown switches among HSI, HSCEI, HSTECH, Tencent, Alibaba, Xiaomi, Meituan, and HSBC.
+- Only the selected underlying is loaded. The chain fills in as that underlying's IBKR quotes arrive.
+- The chain keeps calls on the left, strike and expiry in the middle, and puts on the right. It shows bid, ask, last, implied volatility, volume, and open interest only when IBKR returns them. A missing field stays blank.
+- The expiry dropdown lists monthly and weekly expiries from IBKR. Weeklies are marked `Weekly`.
+- The strike-versus-IV chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
+- Chart, news, info opens the underlying chart, news, info, and recent trading. Stock views also show fundamentals and short-sell figures.
 - Short-sell figures come from the live HKEX daily short-selling turnover report, the stock's HKEX daily turnover, and the SFC weekly aggregated short-position CSV. Each figure keeps its report date. If today's HKEX short-selling page is not published yet, the latest published daily report is shown with that report's date.
 
 ## Quotes
 
 Option bid, ask, last, volume, open interest, and implied volatility come from IBKR Trader Workstation or Client Portal Gateway on the Windows PC. The default target is TWS paper trading at `127.0.0.1:7497`. Live TWS port `7496` and Client Portal Gateway port `5000` can be selected in the header.
 
-When Trader Workstation is not connected, quotes stay blank and the screen says **NOT CONNECTED**. It does not claim the data is live or delayed. Until live market data is turned on, the terminal shows the delayed IBKR quotes TWS returns and labels the eight-panel screen and the underlying view **DELAYED**. If IBKR reports `DELAYED` or `FROZEN_DELAYED`, the label is **DELAYED**. When IBKR marks the quotes `REALTIME`, the label is **LIVE**. There is no delayed HKEX option-quote fallback. Prices, implied volatility, and open interest are never invented.
+When Trader Workstation is not connected, quotes stay blank and the screen says **NOT CONNECTED**. It does not claim the data is live or delayed. Until live market data is turned on, the terminal shows the delayed IBKR quotes TWS returns and labels the chain screen and the underlying view **DELAYED**. If IBKR reports `DELAYED` or `FROZEN_DELAYED`, the label is **DELAYED**. When IBKR marks the quotes `REALTIME`, the label is **LIVE**. There is no delayed HKEX option-quote fallback. Prices, implied volatility, and open interest are never invented.
 
 A portable Windows zip can be built with `python3 option-terminal/windows/build_portable.py`. Unzip it and double-click `Start Option Terminal.bat`. That package needs no administrator install and no separate Python or Node install.
 

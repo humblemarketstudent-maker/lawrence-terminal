@@ -11,7 +11,19 @@ const BOOK = [
   { id: "0005.HK", display: "0005.HK", name: "HSBC Holdings", shortName: "HSBC", kind: "stock" as const, ats: "HKB", conid: 1616390, exchange: "SEHK", ibSymbol: "5" },
 ];
 
+const WAITING = "Waiting for IBKR quotes.";
 const BLANK = "Trader Workstation is not connected. Option quotes are blank.";
+
+export const BOOK_IDS = BOOK.map((item) => item.id);
+export const BOOK_CHOICES = BOOK.map((item) => ({
+  id: item.id,
+  label: item.kind === "index" ? item.display : `${item.display}  ${item.shortName}`,
+}));
+
+export function blankPanelFor(id: string): Panel {
+  const item = BOOK.find((row) => row.id === id) ?? BOOK[0];
+  return blankPanel(item);
+}
 
 function blankPanel(item: (typeof BOOK)[number]): Panel {
   return {
@@ -35,13 +47,13 @@ function blankPanel(item: (typeof BOOK)[number]): Panel {
       currency: "HKD",
       asOf: null,
       source: null,
-      note: BLANK,
+      note: WAITING,
       conid: item.conid,
       marketDataStatus: null,
     },
     options: {
       available: false,
-      reason: BLANK,
+      reason: WAITING,
       expiries: [],
       expiry: null,
       rows: [],
@@ -49,9 +61,25 @@ function blankPanel(item: (typeof BOOK)[number]): Panel {
       source: null,
       delayed: false,
       atmHint: null,
-      note: BLANK,
+      note: WAITING,
     },
     asOf: "",
+  };
+}
+
+export function disconnectedBoard(): Board {
+  const base = blankBoard();
+  return {
+    ...base,
+    ibkr: {
+      ...base.ibkr,
+      detail: BLANK,
+    },
+    panels: base.panels.map((panel) => ({
+      ...panel,
+      quote: { ...panel.quote, note: BLANK },
+      options: { ...panel.options, reason: BLANK, note: BLANK },
+    })),
   };
 }
 
@@ -64,7 +92,7 @@ export function blankBoard(): Board {
       host: "127.0.0.1",
       port: 7497,
       label: "TWS paper 127.0.0.1:7497",
-      detail: BLANK,
+      detail: "Checking IBKR…",
       marketDataStatus: null,
     },
     panels: BOOK.map(blankPanel),

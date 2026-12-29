@@ -1,4 +1,4 @@
-import type { Board, IbkrConfig, IbkrStatus, Panel, UnderlyingView } from "./types.ts";
+import type { Board, IbkrConfig, IbkrStatus, PanelResponse, UnderlyingView } from "./types.ts";
 
 async function getJSON<T>(path: string, timeoutMs = 55000): Promise<T> {
   const controller = new AbortController();
@@ -30,9 +30,10 @@ async function sendJSON<T>(path: string, body: unknown): Promise<T> {
 
 export const api = {
   board: () => getJSON<Board>("/api/board"),
+  ibkrStatus: () => getJSON<IbkrStatus>("/api/ibkr/status", 15000),
   panel: (symbol: string, expiry?: string) => {
     const query = expiry ? `?expiry=${encodeURIComponent(expiry)}` : "";
-    return getJSON<Panel>(`/api/panel/${encodeURIComponent(symbol)}${query}`);
+    return getJSON<PanelResponse>(`/api/panel/${encodeURIComponent(symbol)}${query}`, 90000);
   },
   underlying: (symbol: string) => getJSON<UnderlyingView>(`/api/underlying/${encodeURIComponent(symbol)}`),
   resolve: (q: string) => getJSON<{ id: string }>(`/api/resolve?q=${encodeURIComponent(q)}`),
