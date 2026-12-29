@@ -106,40 +106,40 @@ export function OptionPanel({
               </th>
             </tr>
             <tr>
-              <th className="px-2 py-1 text-right font-normal">OI</th>
-              <th className="px-2 py-1 text-right font-normal">Vol</th>
-              <th className="px-2 py-1 text-right font-normal">IV</th>
-              <th className="px-2 py-1 text-right font-normal">Last</th>
-              <th className="px-2 py-1 text-right font-normal">Ask</th>
               <th className="px-2 py-1 text-right font-normal">Bid</th>
+              <th className="px-2 py-1 text-right font-normal">Ask</th>
+              <th className="px-2 py-1 text-right font-normal">Last</th>
+              <th className="px-2 py-1 text-right font-normal">Volume</th>
+              <th className="px-2 py-1 text-right font-normal">OI</th>
+              <th className="px-2 py-1 text-right font-normal">IV</th>
               <th className="px-2 py-1 text-center font-normal text-amber">Strike</th>
               <th className="px-2 py-1 text-center font-normal text-amber">Expiry</th>
               <th className="px-2 py-1 text-left font-normal">Bid</th>
               <th className="px-2 py-1 text-left font-normal">Ask</th>
               <th className="px-2 py-1 text-left font-normal">Last</th>
-              <th className="px-2 py-1 text-left font-normal">IV</th>
-              <th className="px-2 py-1 text-left font-normal">Vol</th>
+              <th className="px-2 py-1 text-left font-normal">Volume</th>
               <th className="px-2 py-1 text-left font-normal">OI</th>
+              <th className="px-2 py-1 text-left font-normal">IV</th>
             </tr>
           </thead>
           <tbody>
             {options.rows.length ? (
               options.rows.map((row) => (
                 <tr key={row.strike} className="border-t border-border">
-                  <td className="px-2 py-1 text-right">{blankInt(row.call.openInterest)}</td>
-                  <td className="px-2 py-1 text-right">{blankInt(row.call.volume)}</td>
-                  <td className="px-2 py-1 text-right">{blankIv(row.call.impliedVolatility)}</td>
-                  <td className="px-2 py-1 text-right">{blankPrice(row.call.last)}</td>
-                  <td className="px-2 py-1 text-right">{blankPrice(row.call.ask)}</td>
                   <td className="px-2 py-1 text-right">{blankPrice(row.call.bid)}</td>
+                  <td className="px-2 py-1 text-right">{blankPrice(row.call.ask)}</td>
+                  <td className="px-2 py-1 text-right">{blankPrice(row.call.last)}</td>
+                  <td className="px-2 py-1 text-right">{blankInt(row.call.volume)}</td>
+                  <td className="px-2 py-1 text-right">{blankInt(row.call.openInterest)}</td>
+                  <td className="px-2 py-1 text-right">{blankIv(row.call.impliedVolatility)}</td>
                   <td className="px-2 py-1 text-center text-amber">{formatStrike(panel.underlying.kind, row.strike)}</td>
                   <td className="px-2 py-1 text-center text-dim">{expiryLabel}</td>
                   <td className="px-2 py-1 text-left">{blankPrice(row.put.bid)}</td>
                   <td className="px-2 py-1 text-left">{blankPrice(row.put.ask)}</td>
                   <td className="px-2 py-1 text-left">{blankPrice(row.put.last)}</td>
-                  <td className="px-2 py-1 text-left">{blankIv(row.put.impliedVolatility)}</td>
                   <td className="px-2 py-1 text-left">{blankInt(row.put.volume)}</td>
                   <td className="px-2 py-1 text-left">{blankInt(row.put.openInterest)}</td>
+                  <td className="px-2 py-1 text-left">{blankIv(row.put.impliedVolatility)}</td>
                 </tr>
               ))
             ) : (
