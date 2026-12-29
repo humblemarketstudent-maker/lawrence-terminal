@@ -1,0 +1,22 @@
+Start Option Terminal
+
+1. Unzip this folder.
+2. Open Trader Workstation and log in to the paper trading account. Leave it open.
+3. Double-click "Start Option Terminal.bat".
+4. This start file closes an older Option Terminal if one is still open.
+5. Chrome opens the terminal. Keep the black window open. Do not click inside it.
+
+No administrator install is needed. Python and Node are already inside this folder.
+
+If option quotes stay blank:
+- Keep Trader Workstation logged in.
+- In Trader Workstation open File, Global Configuration, API, Settings.
+- Tick Enable ActiveX and Socket Clients.
+- Paper trading uses port 7497. Live trading usually uses port 7496.
+- Then refresh Option Terminal.
+
+The screen says LIVE or DELAYED from Trader Workstation's own market-data status.
+If Trader Workstation is not connected, the screen says NOT CONNECTED and does not say LIVE or DELAYED.
+Until live market data is turned on, delayed IBKR quotes stay on screen and are labeled DELAYED.
+When Trader Workstation marks quotes REALTIME, the screen says LIVE.
+If Trader Workstation is not connected, option quotes stay blank.

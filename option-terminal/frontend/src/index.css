@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+
+@theme {
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", sans-serif;
+  --color-background: #0b0e14;
+  --color-panel: #131722;
+  --color-border: #1e222d;
+  --color-amber: #ff9900;
+  --color-up: #00c853;
+  --color-down: #ff3d00;
+  --color-foreground: #e6e8ee;
+  --color-muted: #8b909c;
+  --color-dim: #5c6370;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #0b0e14;
+  color: #e6e8ee;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+body {
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+select option {
+  background: #131722;
+  color: #e6e8ee;
+}
+
+::selection {
+  background: rgba(255, 153, 0, 0.28);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 1px solid #ff9900;
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e222d;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #ff9900;
+}
+
+@keyframes loadbar {
+  0% { transform: translateX(-60%); }
+  100% { transform: translateX(220%); }
+}
+
+.loadbar {
+  animation: loadbar 1s linear infinite;
+}
