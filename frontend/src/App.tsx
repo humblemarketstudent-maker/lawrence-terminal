@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { BriefDialog, HelpDialog } from "./components/BriefDialog.tsx";
 import { CommandBar } from "./components/CommandBar.tsx";
 import { FunctionStrip } from "./components/FunctionStrip.tsx";
-import { MarketDashboard } from "./components/MarketDashboard.tsx";
+import { MarketDashboard, MarketMovers } from "./components/MarketDashboard.tsx";
 import { MarketPanel } from "./components/MarketPanel.tsx";
 import { NewsDrawer } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
@@ -112,6 +112,7 @@ function Shell() {
         <Workspace />
       </div>
       <MarketPanel />
+      <MarketMovers />
       <StatusBar />
       <BriefDialog />
       <HelpDialog />

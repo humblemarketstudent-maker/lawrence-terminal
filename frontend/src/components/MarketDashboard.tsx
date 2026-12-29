@@ -96,8 +96,8 @@ function EmptyLine({ children }: { children: string }) {
   return <div className="px-2 py-3 text-[11px] text-dim">{children}</div>;
 }
 
-export function MarketDashboard() {
-  const { selectTicker, refreshing, func } = useTerminal();
+function useDashboard() {
+  const { refreshing } = useTerminal();
   const [board, setBoard] = useState<DashboardBoard | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
 
@@ -121,13 +121,18 @@ export function MarketDashboard() {
     if (!refreshing) load();
   }, [load, refreshing]);
 
+  return { board, meta };
+}
+
+export function MarketDashboard() {
+  const { selectTicker } = useTerminal();
+  const { board, meta } = useDashboard();
   const movers = board?.movers;
   const progress = !movers ? "LOAD" : movers.ready ? `${movers.quoted}/${movers.universe} quoted` : `${movers.attempted}/${movers.universe}`;
-  const waiting = movers && !movers.ready ? `Quoting the equity book ${movers.attempted}/${movers.universe}` : null;
 
   return (
     <section
-      className={`max-h-[46vh] min-h-0 shrink-0 overflow-auto border-b border-border bg-panel ${func === "N" ? "max-h-[28vh]" : "min-[901px]:max-h-none min-[901px]:overflow-visible"}`}
+      className="max-h-[28vh] min-h-0 shrink-0 overflow-auto border-b border-border bg-panel min-[901px]:max-h-none min-[901px]:overflow-visible"
       data-testid="market-dashboard"
     >
       <header className="flex h-6 items-center gap-2 border-b border-border px-2">
@@ -143,39 +148,74 @@ export function MarketDashboard() {
         ))}
         {!board ? <div className="col-span-full px-2 py-2 text-[11px] text-dim">LOAD</div> : null}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:h-44 xl:grid-cols-4 xl:overflow-hidden">
-        <Column code="ACT" title="Most active" note="volume">
-          {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
-          {!waiting && movers && movers.active.length === 0 ? <EmptyLine>No live volume prints yet.</EmptyLine> : null}
-          {movers?.ready ? movers.active.map((row) => <MoverLine key={row.symbol} row={row} volume onOpen={selectTicker} />) : null}
-        </Column>
-        <Column code="UP" title="Most rise" note="% vs prior close">
-          {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
-          {!waiting && movers && movers.rise.length === 0 ? <EmptyLine>No percent changes yet.</EmptyLine> : null}
-          {movers?.ready ? movers.rise.map((row) => <MoverLine key={row.symbol} row={row} onOpen={selectTicker} />) : null}
-        </Column>
-        <Column code="DN" title="Most drop" note="% vs prior close">
-          {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
-          {!waiting && movers && movers.drop.length === 0 ? <EmptyLine>No percent changes yet.</EmptyLine> : null}
-          {movers?.ready ? movers.drop.map((row) => <MoverLine key={row.symbol} row={row} onOpen={selectTicker} />) : null}
-        </Column>
-        <Column code="G10" title="G10 FX" note="vs prior close">
-          {(board?.fx ?? []).map((row) => (
-            <button
-              key={row.name}
-              type="button"
-              title={row.reason ?? row.name}
-              onClick={() => row.link && row.symbol && selectTicker(row.symbol)}
-              className="grid w-full grid-cols-[72px_minmax(0,1fr)_auto] items-baseline gap-2 px-2 py-[3px] text-left hover:bg-white/[0.04]"
-            >
-              <span className="truncate text-[11px] text-amber">{row.name}</span>
-              <span className="text-right text-[11px]">{row.status === "ok" ? formatLevel(row) : "—"}</span>
-              <MoveText row={row} />
-            </button>
-          ))}
-          {!board ? <EmptyLine>LOAD</EmptyLine> : null}
-        </Column>
-      </div>
+    </section>
+  );
+}
+
+export function MarketMovers() {
+  const { selectTicker } = useTerminal();
+  const { board } = useDashboard();
+  const [open, setOpen] = useState(false);
+  const movers = board?.movers;
+  const waiting = movers && !movers.ready ? `Quoting the equity book ${movers.attempted}/${movers.universe}` : null;
+
+  return (
+    <section className="shrink-0 border-t border-border bg-panel" data-testid="market-movers">
+      <button
+        type="button"
+        className="flex h-6 w-full items-center gap-2 px-2 text-left hover:bg-white/[0.03]"
+        aria-expanded={open}
+        aria-controls="market-movers-panel"
+        data-testid="market-movers-toggle"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="text-[10px] text-amber">ACT</span>
+        <span className="min-w-0 truncate text-[10px] uppercase tracking-[0.14em] text-muted">
+          Most active · Most rise · Most drop · G10 FX
+        </span>
+        <span className="ml-auto shrink-0 text-[10px] uppercase tracking-[0.14em] text-amber">
+          {open ? "Collapse" : "Expand"}
+        </span>
+      </button>
+      {open ? (
+        <div
+          id="market-movers-panel"
+          className="grid max-h-[40vh] grid-cols-1 overflow-auto border-t border-border sm:grid-cols-2 xl:h-44 xl:max-h-none xl:grid-cols-4 xl:overflow-hidden"
+          data-testid="market-movers-panel"
+        >
+          <Column code="ACT" title="Most active" note="volume">
+            {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
+            {!waiting && movers && movers.active.length === 0 ? <EmptyLine>No live volume prints yet.</EmptyLine> : null}
+            {movers?.ready ? movers.active.map((row) => <MoverLine key={row.symbol} row={row} volume onOpen={selectTicker} />) : null}
+          </Column>
+          <Column code="UP" title="Most rise" note="% vs prior close">
+            {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
+            {!waiting && movers && movers.rise.length === 0 ? <EmptyLine>No percent changes yet.</EmptyLine> : null}
+            {movers?.ready ? movers.rise.map((row) => <MoverLine key={row.symbol} row={row} onOpen={selectTicker} />) : null}
+          </Column>
+          <Column code="DN" title="Most drop" note="% vs prior close">
+            {waiting ? <EmptyLine>{waiting}</EmptyLine> : null}
+            {!waiting && movers && movers.drop.length === 0 ? <EmptyLine>No percent changes yet.</EmptyLine> : null}
+            {movers?.ready ? movers.drop.map((row) => <MoverLine key={row.symbol} row={row} onOpen={selectTicker} />) : null}
+          </Column>
+          <Column code="G10" title="G10 FX" note="vs prior close">
+            {(board?.fx ?? []).map((row) => (
+              <button
+                key={row.name}
+                type="button"
+                title={row.reason ?? row.name}
+                onClick={() => row.link && row.symbol && selectTicker(row.symbol)}
+                className="grid w-full grid-cols-[72px_minmax(0,1fr)_auto] items-baseline gap-2 px-2 py-[3px] text-left hover:bg-white/[0.04]"
+              >
+                <span className="truncate text-[11px] text-amber">{row.name}</span>
+                <span className="text-right text-[11px]">{row.status === "ok" ? formatLevel(row) : "—"}</span>
+                <MoveText row={row} />
+              </button>
+            ))}
+            {!board ? <EmptyLine>LOAD</EmptyLine> : null}
+          </Column>
+        </div>
+      ) : null}
     </section>
   );
 }
