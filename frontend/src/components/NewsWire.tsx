@@ -116,7 +116,7 @@ export function NewsWire({ mode }: { mode: "rail" | "full" }) {
     >
       {rows.length === 0 && mode !== "full" ? <EmptyNote>No headlines match this filter. Clear it or press R to refresh the wire.</EmptyNote> : null}
       {rows.map((item) => (
-        <article key={item.id} className={`border-b border-border px-2 py-2.5 ${item.breaking ? "breaking-row" : ""}`}>
+        <article key={item.id} className={`border-b border-border px-2 py-2 ${item.breaking ? "breaking-row" : ""}`}>
           <button type="button" onClick={() => setActiveNews(item)} className="w-full text-left">
             <div className="flex min-h-5 flex-wrap items-center gap-2">
               <Badge source={item.source} />
@@ -127,9 +127,9 @@ export function NewsWire({ mode }: { mode: "rail" | "full" }) {
               {item.sample ? <span className="text-[11px] leading-none text-amber">SMP</span> : null}
               <Sentiment item={item} />
             </div>
-            <h3 className="mt-1.5 text-[14px] leading-snug text-foreground">{item.headline}</h3>
+            <h3 className="mt-1 text-[14px] leading-snug text-foreground">{item.headline}</h3>
           </button>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             {item.url ? (
               <a className="text-[12px] text-amber hover:underline" href={item.url} target="_blank" rel="noreferrer">
                 Open link

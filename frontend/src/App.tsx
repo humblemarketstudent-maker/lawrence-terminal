@@ -1,11 +1,13 @@
 import { useEffect } from "react";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import { BriefDialog, HelpDialog } from "./components/BriefDialog.tsx";
 import { CommandBar } from "./components/CommandBar.tsx";
 import { FunctionStrip } from "./components/FunctionStrip.tsx";
 import { MarketDashboard, MarketMovers } from "./components/MarketDashboard.tsx";
 import { MarketPanel } from "./components/MarketPanel.tsx";
-import { NewsDrawer } from "./components/NewsWire.tsx";
+import { NewsDrawer, NewsWire } from "./components/NewsWire.tsx";
 import { Workspace } from "./components/Workspace.tsx";
+import { useMobile } from "./lib/useMobile.ts";
 import { TerminalProvider, useTerminal } from "./context/TerminalContext.tsx";
 import { formatPrice, relativeTime, stamp } from "./lib/format.ts";
 import { marketState } from "./lib/session.ts";
@@ -100,6 +102,38 @@ function Title() {
   return null;
 }
 
+function DeskBody() {
+  const { layout, func } = useTerminal();
+  const mobile = useMobile();
+  const tallNewsRail = !mobile && layout === 3;
+  if (tallNewsRail) {
+    return (
+      <Group orientation="horizontal" className="h-full min-h-0" style={{ height: "100%" }} id="layout-3-news">
+        <Panel id="desk" defaultSize="66%" minSize="48%" className="h-full min-h-0">
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="min-h-0 flex-1">
+              <Workspace />
+            </div>
+            <MarketPanel />
+          </div>
+        </Panel>
+        <Separator className="w-1" />
+        <Panel id="rail" defaultSize="34%" minSize="26%" className="h-full min-h-0">
+          {func === "N" ? <NewsWire mode="full" /> : <NewsWire mode="rail" />}
+        </Panel>
+      </Group>
+    );
+  }
+  return (
+    <>
+      <div className="min-h-0 flex-1">
+        <Workspace />
+      </div>
+      <MarketPanel />
+    </>
+  );
+}
+
 function Shell() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -108,10 +142,9 @@ function Shell() {
       <CommandBar />
       <FunctionStrip />
       <MarketDashboard />
-      <div className="min-h-0 flex-1">
-        <Workspace />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DeskBody />
       </div>
-      <MarketPanel />
       <MarketMovers />
       <StatusBar />
       <BriefDialog />
