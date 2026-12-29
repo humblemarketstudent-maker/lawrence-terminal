@@ -135,6 +135,112 @@ def test_quote_window_uses_ibkr_strikes_only():
     assert ibkr._quote_window(strikes, None, width=1) == [110.0, 120.0, 130.0]
 
 
+def test_expiry_match_keeps_the_chosen_day_only():
+    assert ibkr._expiry_matches("20261230", "20261230")
+    assert ibkr._expiry_matches("202612", "20261230")
+    assert not ibkr._expiry_matches("20261231", "20261230")
+
+
+class _Listed:
+    def __init__(self, contract):
+        self.contract = contract
+
+
+class _ExpiryBook:
+    """IBKR lists monthly Alibaba strikes on 30 Dec and weekly strikes on 31 Dec."""
+
+    RequestTimeout = 8.0
+
+    def __init__(self):
+        self.requests = []
+
+    def reqContractDetails(self, contract):
+        from ib_async import Option
+
+        self.requests.append(contract)
+        if float(getattr(contract, "strike", 0) or 0):
+            raise AssertionError("chain lookup must not qualify a guessed strike")
+        expiry = str(contract.lastTradeDateOrContractMonth or "")
+        trading_class = str(contract.tradingClass or "").upper()
+        if expiry == "20261230" and trading_class == "ALB":
+            strikes = (67.5, 70.0, 72.5, 75.0)
+        elif expiry == "20261231" and trading_class == "ALB":
+            strikes = (68.0, 69.0, 70.0, 71.0, 72.0, 73.0, 74.0)
+        else:
+            return []
+        rows = []
+        conid = 1000
+        for strike in strikes:
+            for right in ("C", "P"):
+                conid += 1
+                rows.append(
+                    _Listed(
+                        Option(
+                            "9988",
+                            expiry,
+                            strike,
+                            right,
+                            "SEHK",
+                            multiplier="500",
+                            currency="HKD",
+                            tradingClass="ALB",
+                            conId=conid,
+                        )
+                    )
+                )
+        return rows
+
+
+def test_monthly_chain_does_not_use_weekly_only_strikes(monkeypatch):
+    item = resolve("9988")
+    assert item is not None
+    chosen = {
+        "id": "20261230:ALB",
+        "label": "30-Dec-26 · Monthly",
+        "kind": "monthly",
+        "maturity": "20261230",
+        "tradingClass": "ALB",
+        "exchange": "SEHK",
+        "multiplier": "500",
+    }
+    book = _ExpiryBook()
+    quoted = []
+
+    def fake_quotes(_ib, contracts):
+        quoted.extend(contracts)
+        return {
+            int(contract.conId): {
+                "bid": 1.2,
+                "ask": 1.4,
+                "last": None,
+                "volume": None,
+                "openInterest": None,
+                "impliedVolatility": None,
+            }
+            for contract in contracts
+        }
+
+    monkeypatch.setattr(ibkr, "expiries_for", lambda _item: [chosen])
+    monkeypatch.setattr(ibkr, "_ensure_tws_locked", lambda: book)
+    monkeypatch.setattr(ibkr, "_cached_spot", lambda _conid: 70.0)
+    monkeypatch.setattr(ibkr, "_tws_option_quotes", fake_quotes)
+
+    payload = ibkr._tws_chain_locked(item, "20261230:ALB")
+    strikes = [row["strike"] for row in payload["rows"]]
+    assert strikes == [67.5, 70.0, 72.5, 75.0]
+    assert 68.0 not in strikes
+    assert 69.0 not in strikes
+    assert quoted
+    assert all(str(contract.lastTradeDateOrContractMonth) == "20261230" for contract in quoted)
+    assert all(float(contract.strike) in {67.5, 70.0, 72.5, 75.0} for contract in quoted)
+    assert book.requests
+    assert all(not float(getattr(request, "strike", 0) or 0) for request in book.requests)
+    atm = next(row for row in payload["rows"] if row["strike"] == 70.0)
+    assert atm["call"]["bid"] == 1.2
+    assert atm["call"]["ask"] == 1.4
+    assert atm["put"]["last"] is None
+
+
 def test_empty_expiries_are_not_cached(monkeypatch):
     item = resolve("HSI")
     assert item is not None
