@@ -12,7 +12,6 @@ import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime
 from typing import Any, Callable
 
@@ -40,15 +39,17 @@ _status_cache: dict[str, Any] = {"at": 0.0, "payload": None}
 _runtime_scheme: str | None = None
 _market_data_status: str | None = None
 _tws_skip_until = 0.0
+_tws_unanswered_until = 0.0
 _tws_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="option-tws")
 
 # ib_async waits forever when RequestTimeout is 0. A paper TWS session can
 # accept the socket and then never finish the next request, which left
 # /api/board loading and the eight panels blank.
 TWS_CONNECT_TIMEOUT = 4.0
-TWS_REQUEST_TIMEOUT = 6.0
-TWS_CALL_TIMEOUT = 10.0
+TWS_REQUEST_TIMEOUT = 8.0
+TWS_CALL_TIMEOUT = 12.0
 TWS_SKIP_SECONDS = 8.0
+TWS_STREAM_WAIT = 3.0
 
 SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
 UNDERLYING_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7741"
@@ -76,12 +77,13 @@ def status(force: bool = False) -> dict[str, Any]:
 
 
 def reset_status() -> None:
-    global _runtime_scheme, _market_data_status, _tws_skip_until
+    global _runtime_scheme, _market_data_status, _tws_skip_until, _tws_unanswered_until
     _status_cache["at"] = 0.0
     _status_cache["payload"] = None
     _runtime_scheme = None
     _market_data_status = None
     _tws_skip_until = 0.0
+    _tws_unanswered_until = 0.0
     _cache.clear()
     _drop_tws()
 
@@ -97,12 +99,15 @@ def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT) -> Any:
     future = _tws_pool.submit(fn)
     try:
         return future.result(timeout=timeout)
-    except FuturesTimeout as exc:
+    except TimeoutError as exc:
+        # In Python 3, concurrent.futures.TimeoutError is TimeoutError.
+        # A finished future means IBKR itself timed out one request.
+        # That must not drop a TWS session that is still connected.
+        if future.done():
+            _note_tws_unanswered()
+            raise
         _note_tws_timeout()
         raise TimeoutError("Trader Workstation did not answer in time.") from exc
-    except TimeoutError:
-        _note_tws_timeout()
-        raise
 
 
 def _note_tws_timeout() -> None:
@@ -117,6 +122,20 @@ def _note_tws_timeout() -> None:
 
 def _tws_skipped() -> bool:
     return time.time() < _tws_skip_until
+
+
+def _note_tws_unanswered() -> None:
+    global _tws_unanswered_until
+    _tws_unanswered_until = time.time() + TWS_SKIP_SECONDS
+
+
+def _tws_unanswered() -> bool:
+    return time.time() < _tws_unanswered_until
+
+
+def _guard_tws_request() -> None:
+    if _tws_unanswered():
+        raise TimeoutError("Trader Workstation did not answer the last request.")
 
 
 def _remember_status(status_name: str | None) -> None:
@@ -716,6 +735,9 @@ def _ticker_is_realtime(ticker: Any) -> bool:
 
 def _prefer_live_or_delayed(ib: Any, load_tickers):
     """Keep IBKR delayed quotes. Use live only when IBKR marks the ticks REALTIME."""
+    if _market_data_status in {"DELAYED", "FROZEN_DELAYED"}:
+        _tws_request_type(ib, 3)
+        return load_tickers()
     _tws_request_type(ib, 1)
     tickers = load_tickers()
     if tickers and any(_ticker_is_realtime(ticker) for ticker in tickers):
@@ -723,8 +745,32 @@ def _prefer_live_or_delayed(ib: Any, load_tickers):
     if tickers and any(_ticker_has_price(ticker) for ticker in tickers):
         # IBKR already returned delayed, frozen, or frozen-delayed prices.
         return tickers
+    _cancel_tickers(ib, tickers)
+    # Delayed quotes are a stream. Snapshot requests need a live subscription
+    # and IBKR ends a snapshot about 11 seconds later, after our old timeout.
     _tws_request_type(ib, 3)
     return load_tickers()
+
+
+def _stream_tickers(ib: Any, contracts: list[Any], generic: str = "", wait_s: float = TWS_STREAM_WAIT) -> list[Any]:
+    tickers = [ib.reqMktData(contract, generic, False, False) for contract in contracts]
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        if tickers and all(_ticker_has_price(ticker) for ticker in tickers):
+            break
+        ib.sleep(0.25)
+    return tickers
+
+
+def _cancel_tickers(ib: Any, tickers: list[Any] | None) -> None:
+    for ticker in tickers or []:
+        contract = getattr(ticker, "contract", None)
+        if contract is None:
+            continue
+        try:
+            ib.cancelMktData(contract)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _drop_tws() -> None:
@@ -788,6 +834,7 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
 
 
 def _tws_contract(item: Underlying) -> dict[str, Any]:
+    _guard_tws_request()
     return _run_tws(lambda: _tws_contract_locked(item))
 
 
@@ -810,6 +857,7 @@ def _tws_contract_locked(item: Underlying) -> dict[str, Any]:
 
 
 def _tws_expiries(item: Underlying) -> list[dict[str, Any]]:
+    _guard_tws_request()
     return _run_tws(lambda: _tws_expiries_locked(item))
 
 
@@ -841,6 +889,7 @@ def _tws_expiries_locked(item: Underlying) -> list[dict[str, Any]]:
 
 
 def _tws_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
+    _guard_tws_request()
     return _run_tws(lambda: _tws_chain_locked(item, expiry_id), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
 
 
@@ -907,8 +956,34 @@ def _tws_chain_locked(item: Underlying, expiry_id: str) -> dict[str, Any]:
     return {"rows": rows, "asOf": datetime.utcnow().isoformat() + "Z", "source": "IBKR"}
 
 
+def prefetch_book_quotes() -> None:
+    if ibkr_config.current().transport != "tws":
+        return
+    link = status()
+    if not link.get("connected"):
+        return
+    try:
+        _snapshot([item.conid for item in BOOK], UNDERLYING_FIELDS)
+    except Exception as exc:  # noqa: BLE001
+        log.info("Book quote prefetch failed: %s", exc)
+
+
 def _tws_snapshot(conids: list[int]) -> dict[int, dict[str, Any]]:
-    return _run_tws(lambda: _tws_snapshot_locked(conids), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
+    _guard_tws_request()
+    out: dict[int, dict[str, Any]] = {}
+    missing: list[int] = []
+    for conid in conids:
+        cached = _cache.get(f"snap:{conid}")
+        if cached is not None:
+            out[conid] = cached
+        else:
+            missing.append(conid)
+    if not missing:
+        return out
+    fresh = _run_tws(lambda: _tws_snapshot_locked(missing), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
+    for conid, row in fresh.items():
+        out[conid] = _cache.set(f"snap:{conid}", row, 8)
+    return out
 
 
 def _tws_snapshot_locked(conids: list[int]) -> dict[int, dict[str, Any]]:
@@ -918,17 +993,19 @@ def _tws_snapshot_locked(conids: list[int]) -> dict[int, dict[str, Any]]:
     contracts = [Contract(conId=conid) for conid in conids]
     qualified = ib.qualifyContracts(*contracts)
     live = [contract for contract in qualified if getattr(contract, "conId", 0)]
-    tickers = _prefer_live_or_delayed(ib, lambda: ib.reqTickers(*live) if live else [])
+    tickers = _prefer_live_or_delayed(ib, lambda: _stream_tickers(ib, live) if live else [])
     out: dict[int, dict[str, Any]] = {}
     for ticker in tickers:
         conid = int(ticker.contract.conId)
         last = _clean_float(ticker.last)
+        bid = _clean_float(ticker.bid)
+        ask = _clean_float(ticker.ask)
         status_name = status_from_tws(getattr(ticker, "marketDataType", None))
         _remember_status(status_name)
         out[conid] = {
             "31": last,
-            "84": _clean_float(ticker.bid),
-            "86": _clean_float(ticker.ask),
+            "84": bid,
+            "86": ask,
             "82": None,
             "83": None,
             "70": _clean_float(ticker.high),
@@ -939,23 +1016,16 @@ def _tws_snapshot_locked(conids: list[int]) -> dict[int, dict[str, Any]]:
             "6509": None,
             "marketDataType": getattr(ticker, "marketDataType", None),
         }
+    _cancel_tickers(ib, tickers)
     return out
 
 
 def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
     def load_option_tickers():
-        loaded = []
-        for contract in contracts:
-            loaded.append(ib.reqMktData(contract, "100,101,106", snapshot=True))
-        ib.sleep(1.2)
-        return loaded
+        return _stream_tickers(ib, contracts, "100,101,106", wait_s=2.5)
 
     tickers = _prefer_live_or_delayed(ib, load_option_tickers)
-    if tickers and not any(_ticker_is_realtime(ticker) for ticker in tickers) and not any(
-        _ticker_has_price(ticker) for ticker in tickers
-    ):
-        tickers = load_option_tickers()
     for ticker in tickers:
         conid = int(ticker.contract.conId)
         right = str(ticker.contract.right or "").upper()[:1]

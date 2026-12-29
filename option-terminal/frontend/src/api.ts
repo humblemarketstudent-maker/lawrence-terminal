@@ -1,6 +1,6 @@
 import type { Board, IbkrConfig, IbkrStatus, Panel, UnderlyingView } from "./types.ts";
 
-async function getJSON<T>(path: string, timeoutMs = 20000): Promise<T> {
+async function getJSON<T>(path: string, timeoutMs = 35000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {

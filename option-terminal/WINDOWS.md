@@ -7,7 +7,8 @@ This copy runs on the same Windows PC as Trader Workstation. It does not need an
 1. Unzip the Option Terminal folder.
 2. Open Trader Workstation and log in to the paper trading account. Leave it open.
 3. Double-click **Start Option Terminal.bat**.
-4. Chrome opens Option Terminal. Keep the black window open while you use it.
+4. This start file closes an older Option Terminal on port 8751. If 8751 stays busy, it starts on port 8765.
+5. Chrome opens Option Terminal. Keep the black window open while you use it. Do not click inside the black window.
 
 The terminal looks for Trader Workstation paper trading on this PC at `127.0.0.1` port `7497`.
 

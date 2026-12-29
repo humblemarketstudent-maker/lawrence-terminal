@@ -107,6 +107,10 @@ def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
 
 def board(expiries: dict[str, str] | None = None) -> dict[str, Any]:
     chosen = expiries or {}
+    try:
+        ibkr.prefetch_book_quotes()
+    except Exception as exc:  # noqa: BLE001
+        log.info("Book quote prefetch failed: %s", exc)
     panels = [panel(item, chosen.get(item.id)) for item in BOOK]
     try:
         link = dict(ibkr.status())

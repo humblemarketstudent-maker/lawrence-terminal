@@ -92,10 +92,26 @@ def test_board_returns_blank_panels_when_tws_accepts_then_goes_silent(monkeypatc
     assert response.status_code == 200
     payload = response.json()
     assert elapsed < 20
-    assert payload["ibkr"]["connected"] is False
+    assert payload["ibkr"].get("marketDataStatus") != "REALTIME"
     assert "LIVE" not in str(payload["ibkr"].get("detail") or "")
     assert len(payload["panels"]) == 8
     for panel in payload["panels"]:
         assert panel["quote"]["price"] is None
         assert panel["options"]["rows"] == []
         assert panel["underlying"]["conid"]
+
+
+def test_ibkr_request_timeout_does_not_drop_a_live_session():
+    ibkr.reset_status()
+
+    def boom():
+        raise TimeoutError("snapshot")
+
+    try:
+        ibkr._run_tws(boom, timeout=2)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("expected the request timeout to surface")
+    assert ibkr._tws_skip_until == 0
+    assert ibkr._tws_unanswered()
