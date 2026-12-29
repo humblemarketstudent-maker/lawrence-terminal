@@ -15,6 +15,7 @@ from app.schemas import Filing, History, NewsItem, OptionSnapshot, Quote
 from app.sentiment import score_text
 from app.services.normalize import option_from_dict, peer_row, profile_from_parts, statements_from_blocks
 from app.symbols import (
+    ASIA_OPTION_UNDERLYINGS,
     CATALOG,
     DEFAULT_WATCHLIST,
     NAME_TO_TICKER,
@@ -250,7 +251,7 @@ class FixtureBook:
         return _sample_macro()
 
     def symbols_for_desk(self) -> list[str]:
-        base = list(dict.fromkeys([*DEFAULT_WATCHLIST, *[symbol for symbol, _, _ in WEI_SYMBOLS]]))
+        base = list(dict.fromkeys([*DEFAULT_WATCHLIST, *ASIA_OPTION_UNDERLYINGS, *[symbol for symbol, _, _ in WEI_SYMBOLS]]))
         return base
 
 
