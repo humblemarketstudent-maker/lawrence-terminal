@@ -178,11 +178,150 @@ def _first_weekday(year: int, month: int, weekday: int) -> date:
     return day
 
 
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    return _first_weekday(year, month, weekday) + timedelta(days=7 * (n - 1))
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    day = date(year + 1, 1, 1) - timedelta(days=1) if month == 12 else date(year, month + 1, 1) - timedelta(days=1)
+    while day.weekday() != weekday:
+        day -= timedelta(days=1)
+    return day
+
+
+def _observed_fixed_holiday(year: int, month: int, day: int) -> date:
+    raw = date(year, month, day)
+    if raw.weekday() == 5:
+        return raw - timedelta(days=1)
+    if raw.weekday() == 6:
+        return raw + timedelta(days=1)
+    return raw
+
+
+def _us_federal_holidays(year: int) -> set[date]:
+    """Observed US federal holidays. Saturday holidays move to Friday; Sunday to Monday."""
+    holidays = {
+        _observed_fixed_holiday(year, 1, 1),
+        _nth_weekday(year, 1, 0, 3),  # Birthday of Martin Luther King, Jr.
+        _nth_weekday(year, 2, 0, 3),  # Washington's Birthday
+        _last_weekday(year, 5, 0),  # Memorial Day
+        _observed_fixed_holiday(year, 6, 19),
+        _observed_fixed_holiday(year, 7, 4),
+        _first_weekday(year, 9, 0),  # Labor Day
+        _nth_weekday(year, 10, 0, 2),  # Columbus Day
+        _observed_fixed_holiday(year, 11, 11),
+        _nth_weekday(year, 11, 3, 4),  # Thanksgiving
+        _observed_fixed_holiday(year, 12, 25),
+    }
+    # New Year's Day on Saturday is observed on Friday, December 31 of the prior year.
+    next_new_year = _observed_fixed_holiday(year + 1, 1, 1)
+    if next_new_year.year == year:
+        holidays.add(next_new_year)
+    return holidays
+
+
 def _shift_month(day: date, months: int) -> date:
     month_index = day.month - 1 + months
     year = day.year + month_index // 12
     month = month_index % 12 + 1
     return date(year, month, 1)
+
+
+# Official BLS release dates, keyed by the calendar month of the release.
+# Employment Situation: https://www.bls.gov/schedule/news_release/empsit.htm
+# CPI: https://www.bls.gov/schedule/news_release/cpi.htm
+# 2026 jobs dates include the February 11 revision after the lapse in appropriations.
+_NFP_RELEASES: dict[tuple[int, int], date] = {
+    (2026, 1): date(2026, 1, 9),
+    (2026, 2): date(2026, 2, 11),
+    (2026, 3): date(2026, 3, 6),
+    (2026, 4): date(2026, 4, 3),
+    (2026, 5): date(2026, 5, 8),
+    (2026, 6): date(2026, 6, 5),
+    (2026, 7): date(2026, 7, 2),
+    (2026, 8): date(2026, 8, 7),
+    (2026, 9): date(2026, 9, 4),
+    (2026, 10): date(2026, 10, 2),
+    (2026, 11): date(2026, 11, 6),
+    (2026, 12): date(2026, 12, 4),
+    (2027, 1): date(2027, 1, 8),
+    (2027, 2): date(2027, 2, 5),
+    (2027, 3): date(2027, 3, 5),
+    (2027, 4): date(2027, 4, 2),
+    (2027, 5): date(2027, 5, 7),
+    (2027, 6): date(2027, 6, 4),
+    (2027, 7): date(2027, 7, 2),
+    (2027, 8): date(2027, 8, 6),
+    (2027, 9): date(2027, 9, 3),
+    (2027, 10): date(2027, 10, 8),
+    (2027, 11): date(2027, 11, 5),
+    (2027, 12): date(2027, 12, 3),
+}
+_CPI_RELEASES: dict[tuple[int, int], date] = {
+    (2026, 1): date(2026, 1, 13),
+    (2026, 2): date(2026, 2, 13),
+    (2026, 3): date(2026, 3, 11),
+    (2026, 4): date(2026, 4, 10),
+    (2026, 5): date(2026, 5, 12),
+    (2026, 6): date(2026, 6, 10),
+    (2026, 7): date(2026, 7, 14),
+    (2026, 8): date(2026, 8, 12),
+    (2026, 9): date(2026, 9, 11),
+    (2026, 10): date(2026, 10, 14),
+    (2026, 11): date(2026, 11, 10),
+    (2026, 12): date(2026, 12, 10),
+    (2027, 1): date(2027, 1, 13),
+    (2027, 2): date(2027, 2, 11),
+    (2027, 3): date(2027, 3, 10),
+    (2027, 4): date(2027, 4, 13),
+    (2027, 5): date(2027, 5, 12),
+    (2027, 6): date(2027, 6, 10),
+    (2027, 7): date(2027, 7, 14),
+    (2027, 8): date(2027, 8, 11),
+    (2027, 9): date(2027, 9, 14),
+    (2027, 10): date(2027, 10, 14),
+    (2027, 11): date(2027, 11, 10),
+    (2027, 12): date(2027, 12, 10),
+}
+
+
+def _reference_week_end(year: int, month: int) -> date:
+    """Saturday of the Sunday–Saturday week that includes the 12th."""
+    twelfth = date(year, month, 12)
+    return twelfth + timedelta(days=(5 - twelfth.weekday()) % 7)
+
+
+def _third_friday_after(day: date) -> date:
+    days_until_friday = (4 - day.weekday()) % 7
+    if days_until_friday == 0:
+        days_until_friday = 7
+    return day + timedelta(days=days_until_friday + 14)
+
+
+def _employment_situation_rule(year: int, month: int) -> date:
+    """BLS rule: third Friday after the reference week, skipping federal holidays."""
+    previous = _shift_month(date(year, month, 1), -1)
+    day = _third_friday_after(_reference_week_end(previous.year, previous.month))
+    holidays = _us_federal_holidays(day.year) | _us_federal_holidays(day.year - 1) | _us_federal_holidays(day.year + 1)
+    while day.weekday() >= 5 or day in holidays:
+        day += timedelta(days=7 if day.weekday() == 4 else 1)
+    return day
+
+
+def nfp_release_date(year: int, month: int) -> date:
+    """Employment Situation release in this calendar month."""
+    official = _NFP_RELEASES.get((year, month))
+    if official:
+        return official
+    return _employment_situation_rule(year, month)
+
+
+def cpi_release_date(year: int, month: int) -> date:
+    """CPI release in this calendar month. Unpublished months keep the prior desk approximation."""
+    official = _CPI_RELEASES.get((year, month))
+    if official:
+        return official
+    return _business_day(date(year, month, 12))
 
 
 def _sample_consensus(actual: float | None, digits: int = 1) -> float | None:
@@ -257,8 +396,8 @@ def build_eco(
     add("ff-last", fomc, "14:00", "US", "Fed funds rate", "RATES", "high", funds, funds_prior, "%", 2, sample_macro)
 
     next_month = _shift_month(today, 1)
-    add("cpi-next", _business_day(date(next_month.year, next_month.month, 12)), "08:30", "US", "CPI YoY", "CPI", "high", None, cpi, "%", 1, False)
-    add("nfp-next", _first_weekday(next_month.year, next_month.month, 4), "08:30", "US", "Nonfarm payrolls", "LABOR", "high", None, nfp, "k", 0, False)
+    add("cpi-next", cpi_release_date(next_month.year, next_month.month), "08:30", "US", "CPI YoY", "CPI", "high", None, cpi, "%", 1, False)
+    add("nfp-next", nfp_release_date(next_month.year, next_month.month), "08:30", "US", "Nonfarm payrolls", "LABOR", "high", None, nfp, "k", 0, False)
     add("fomc-next", _third_wednesday(next_month if _third_wednesday(today) <= today else today), "14:00", "US", "FOMC rate decision", "RATES", "high", None, funds, "%", 2, False)
     pmi_day = _business_day(date(next_month.year, next_month.month, 1))
     add("pmi-next", pmi_day, "10:00", "US", "ISM manufacturing PMI", "PMI", "medium", None, None, "idx", 1, False)
@@ -283,7 +422,8 @@ def build_eco(
     note = (
         "CPI, unemployment, nonfarm payrolls, fed funds, and Treasury yields use FRED public series when the feed responds. "
         "Consensus prints are desk samples for layout and surprise math — not a licensed economist survey — and are flagged in the table. "
-        "Release dates follow the regular statistical calendar and can shift by a session."
+        "Upcoming nonfarm payrolls and CPI dates follow the published BLS schedule. "
+        "Other release dates follow the regular statistical calendar and can shift by a session."
     )
     if asia_note:
         note = f"{note} {asia_note}"
