@@ -78,8 +78,13 @@ def options_for(item: Underlying, expiry_id: str | None = None) -> dict[str, Any
 
 
 def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
-    quote = ibkr.quote_for(item)
-    options = options_for(item, expiry_id)
+    try:
+        quote = ibkr.quote_for(item)
+        options = options_for(item, expiry_id)
+    except Exception as exc:  # noqa: BLE001
+        log.info("Panel %s failed: %s", item.id, exc)
+        quote = ibkr.disconnected_quote(item, "Trader Workstation is not connected. Option quotes are blank.")
+        options = _blank_options(item, "Trader Workstation is not connected. Option quotes are blank.")
     if quote.get("price") is not None:
         options["atmHint"] = quote["price"]
     return {
@@ -103,7 +108,19 @@ def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
 def board(expiries: dict[str, str] | None = None) -> dict[str, Any]:
     chosen = expiries or {}
     panels = [panel(item, chosen.get(item.id)) for item in BOOK]
-    link = dict(ibkr.status())
+    try:
+        link = dict(ibkr.status())
+    except Exception as exc:  # noqa: BLE001
+        log.info("Board status failed: %s", exc)
+        link = {
+            "connected": False,
+            "transport": "tws",
+            "host": "127.0.0.1",
+            "port": 7497,
+            "label": "TWS paper 127.0.0.1:7497",
+            "detail": "Trader Workstation is not connected. Option quotes are blank.",
+            "marketDataStatus": None,
+        }
     names = [row["quote"].get("marketDataStatus") for row in panels if row["quote"].get("marketDataStatus")]
     if names:
         if any(name != "REALTIME" for name in names):

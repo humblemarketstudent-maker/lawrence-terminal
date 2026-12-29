@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "./api.ts";
+import { blankBoard } from "./blankBoard.ts";
 import { dataFreshnessLabel, hktClock } from "./format.ts";
 import { OptionPanel } from "./OptionPanel.tsx";
 import type { Board, IbkrConfig, Panel, UnderlyingView as View } from "./types.ts";
 import { UnderlyingView } from "./UnderlyingView.tsx";
 
 export default function App() {
-  const [board, setBoard] = useState<Board | null>(null);
+  const [board, setBoard] = useState<Board | null>(() => blankBoard());
   const [config, setConfig] = useState<IbkrConfig | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [command, setCommand] = useState("");
@@ -33,6 +34,7 @@ export default function App() {
         setPort(String(nextConfig.port));
         setTransport(nextConfig.transport);
       } catch {
+        setBoard(blankBoard());
         setError("Option Terminal did not load.");
       } finally {
         setLoading(false);

@@ -91,7 +91,8 @@ def copy_app() -> None:
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(dist, target)
-    shutil.copy2(WINDOWS / "Start Option Terminal.bat", STAGE / "Start Option Terminal.bat")
+    bat = (WINDOWS / "Start Option Terminal.bat").read_text(encoding="utf-8")
+    (STAGE / "Start Option Terminal.bat").write_bytes(bat.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     shutil.copy2(WINDOWS / "START HERE.txt", STAGE / "START HERE.txt")
     shutil.copy2(ROOT / "WINDOWS.md", STAGE / "WINDOWS.md")
 

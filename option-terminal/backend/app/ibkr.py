@@ -12,8 +12,9 @@ import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -38,6 +39,16 @@ _tws_ib: Any = None
 _status_cache: dict[str, Any] = {"at": 0.0, "payload": None}
 _runtime_scheme: str | None = None
 _market_data_status: str | None = None
+_tws_skip_until = 0.0
+_tws_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="option-tws")
+
+# ib_async waits forever when RequestTimeout is 0. A paper TWS session can
+# accept the socket and then never finish the next request, which left
+# /api/board loading and the eight panels blank.
+TWS_CONNECT_TIMEOUT = 4.0
+TWS_REQUEST_TIMEOUT = 6.0
+TWS_CALL_TIMEOUT = 10.0
+TWS_SKIP_SECONDS = 8.0
 
 SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
 UNDERLYING_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7741"
@@ -65,13 +76,47 @@ def status(force: bool = False) -> dict[str, Any]:
 
 
 def reset_status() -> None:
-    global _runtime_scheme, _market_data_status
+    global _runtime_scheme, _market_data_status, _tws_skip_until
     _status_cache["at"] = 0.0
     _status_cache["payload"] = None
     _runtime_scheme = None
     _market_data_status = None
+    _tws_skip_until = 0.0
     _cache.clear()
     _drop_tws()
+
+
+def _on_tws_thread() -> bool:
+    return threading.current_thread().name.startswith("option-tws")
+
+
+def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT) -> Any:
+    """Run every TWS call on one thread so the ib_async event loop stays usable."""
+    if _on_tws_thread():
+        return fn()
+    future = _tws_pool.submit(fn)
+    try:
+        return future.result(timeout=timeout)
+    except FuturesTimeout as exc:
+        _note_tws_timeout()
+        raise TimeoutError("Trader Workstation did not answer in time.") from exc
+    except TimeoutError:
+        _note_tws_timeout()
+        raise
+
+
+def _note_tws_timeout() -> None:
+    global _tws_skip_until, _market_data_status
+    _tws_skip_until = time.time() + TWS_SKIP_SECONDS
+    _market_data_status = None
+    _status_cache["at"] = 0.0
+    _status_cache["payload"] = None
+    _cache.clear()
+    _tws_pool.submit(_drop_tws_locked)
+
+
+def _tws_skipped() -> bool:
+    return time.time() < _tws_skip_until
 
 
 def _remember_status(status_name: str | None) -> None:
@@ -626,20 +671,29 @@ def _snapshot_ready(payload: Any) -> bool:
 
 
 def _ensure_tws() -> Any:
-    global _tws_ib
-    from ib_async import IB
+    return _run_tws(_ensure_tws_locked, timeout=TWS_CONNECT_TIMEOUT + TWS_REQUEST_TIMEOUT)
 
+
+def _ensure_tws_locked() -> Any:
+    global _tws_ib
+    from ib_async import IB, StartupFetchNONE
+
+    if _tws_skipped():
+        raise TimeoutError("Trader Workstation did not answer in time.")
     cfg = ibkr_config.current()
     with _tws_lock:
         if _tws_ib is not None and _tws_ib.isConnected():
             return _tws_ib
         ib = IB()
+        # Default RequestTimeout is 0, which waits forever after TWS accepts.
+        ib.RequestTimeout = TWS_REQUEST_TIMEOUT
         ib.connect(
             cfg.host,
             cfg.port,
             clientId=cfg.client_id,
-            timeout=2.5,
+            timeout=TWS_CONNECT_TIMEOUT,
             readonly=True,
+            fetchFields=StartupFetchNONE,
         )
         # Ask for live first. If IBKR only has delayed data, the quote path
         # requests delayed ticks and keeps those prices labeled DELAYED.
@@ -674,6 +728,16 @@ def _prefer_live_or_delayed(ib: Any, load_tickers):
 
 
 def _drop_tws() -> None:
+    if _on_tws_thread():
+        _drop_tws_locked()
+        return
+    try:
+        _tws_pool.submit(_drop_tws_locked).result(timeout=2.0)
+    except Exception:  # noqa: BLE001
+        _drop_tws_locked()
+
+
+def _drop_tws_locked() -> None:
     global _tws_ib
     with _tws_lock:
         if _tws_ib is not None:
@@ -697,13 +761,21 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
         "detail": "Trader Workstation is not connected. Option quotes are blank.",
         "marketDataStatus": None,
     }
+    if _tws_skipped():
+        base["detail"] = "Trader Workstation did not answer in time. Option quotes are blank."
+        return base
     try:
         ib = _ensure_tws()
+        connected = bool(_run_tws(ib.isConnected, timeout=2.0))
     except Exception as exc:  # noqa: BLE001
         log.info("TWS connect failed: %s", exc)
-        _drop_tws()
+        if isinstance(exc, TimeoutError):
+            _note_tws_timeout()
+            base["detail"] = "Trader Workstation did not answer in time. Option quotes are blank."
+        else:
+            _drop_tws()
         return base
-    if ib.isConnected():
+    if connected:
         status_name = _market_data_status
         detail = f"Trader Workstation connected through {cfg.label()}."
         if status_name:
@@ -716,9 +788,13 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
 
 
 def _tws_contract(item: Underlying) -> dict[str, Any]:
+    return _run_tws(lambda: _tws_contract_locked(item))
+
+
+def _tws_contract_locked(item: Underlying) -> dict[str, Any]:
     from ib_async import Contract
 
-    ib = _ensure_tws()
+    ib = _ensure_tws_locked()
     details = ib.reqContractDetails(Contract(conId=item.conid, exchange=item.ib_exchange))
     if not details:
         raise RuntimeError("no contract details")
@@ -734,7 +810,11 @@ def _tws_contract(item: Underlying) -> dict[str, Any]:
 
 
 def _tws_expiries(item: Underlying) -> list[dict[str, Any]]:
-    ib = _ensure_tws()
+    return _run_tws(lambda: _tws_expiries_locked(item))
+
+
+def _tws_expiries_locked(item: Underlying) -> list[dict[str, Any]]:
+    ib = _ensure_tws_locked()
     chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
     found: dict[str, dict[str, Any]] = {}
     for chain in chains:
@@ -761,12 +841,16 @@ def _tws_expiries(item: Underlying) -> list[dict[str, Any]]:
 
 
 def _tws_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
+    return _run_tws(lambda: _tws_chain_locked(item, expiry_id), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
+
+
+def _tws_chain_locked(item: Underlying, expiry_id: str) -> dict[str, Any]:
     from ib_async import FuturesOption, Option
 
     chosen = next((row for row in expiries_for(item) if row["id"] == expiry_id), None)
     if chosen is None:
         return {"rows": [], "asOf": None, "source": "IBKR"}
-    ib = _ensure_tws()
+    ib = _ensure_tws_locked()
     chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
     strikes: list[float] = []
     multiplier = str(chosen.get("multiplier") or "")
@@ -824,9 +908,13 @@ def _tws_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
 
 
 def _tws_snapshot(conids: list[int]) -> dict[int, dict[str, Any]]:
+    return _run_tws(lambda: _tws_snapshot_locked(conids), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
+
+
+def _tws_snapshot_locked(conids: list[int]) -> dict[int, dict[str, Any]]:
     from ib_async import Contract
 
-    ib = _ensure_tws()
+    ib = _ensure_tws_locked()
     contracts = [Contract(conId=conid) for conid in conids]
     qualified = ib.qualifyContracts(*contracts)
     live = [contract for contract in qualified if getattr(contract, "conId", 0)]

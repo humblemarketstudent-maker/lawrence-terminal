@@ -1,12 +1,18 @@
 import type { Board, IbkrConfig, IbkrStatus, Panel, UnderlyingView } from "./types.ts";
 
-async function getJSON<T>(path: string): Promise<T> {
-  const response = await fetch(path);
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(detail || `Request failed: ${response.status}`);
+async function getJSON<T>(path: string, timeoutMs = 20000): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(path, { signal: controller.signal });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(detail || `Request failed: ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return (await response.json()) as T;
 }
 
 async function sendJSON<T>(path: string, body: unknown): Promise<T> {
