@@ -40,6 +40,7 @@ _runtime_scheme: str | None = None
 _market_data_status: str | None = None
 _tws_skip_until = 0.0
 _tws_unanswered_until = 0.0
+_tws_job_started = 0.0
 _tws_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="option-tws")
 
 # ib_async waits forever when RequestTimeout is 0. A paper TWS session can
@@ -50,7 +51,9 @@ TWS_REQUEST_TIMEOUT = 8.0
 TWS_CALL_TIMEOUT = 12.0
 TWS_CHAIN_TIMEOUT = 20.0
 TWS_SKIP_SECONDS = 8.0
+TWS_HANG_SECONDS = 45.0
 TWS_STREAM_WAIT = 6.0
+TWS_OPTION_STREAM_WAIT = 4.0
 TWS_OPTION_QUOTE_STRIKES = 16
 
 SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
@@ -79,13 +82,14 @@ def status(force: bool = False) -> dict[str, Any]:
 
 
 def reset_status() -> None:
-    global _runtime_scheme, _market_data_status, _tws_skip_until, _tws_unanswered_until
+    global _runtime_scheme, _market_data_status, _tws_skip_until, _tws_unanswered_until, _tws_job_started
     _status_cache["at"] = 0.0
     _status_cache["payload"] = None
     _runtime_scheme = None
     _market_data_status = None
     _tws_skip_until = 0.0
     _tws_unanswered_until = 0.0
+    _tws_job_started = 0.0
     _cache.clear()
     _drop_tws()
 
@@ -94,11 +98,24 @@ def _on_tws_thread() -> bool:
     return threading.current_thread().name.startswith("option-tws")
 
 
+def _run_tws_job(fn: Callable[[], Any]) -> Any:
+    global _tws_job_started
+    _tws_job_started = time.time()
+    try:
+        return fn()
+    finally:
+        _tws_job_started = 0.0
+
+
+def _tws_job_running() -> bool:
+    return _tws_job_started > 0.0
+
+
 def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT, soft: bool = False) -> Any:
     """Run every TWS call on one thread so the ib_async event loop stays usable."""
     if _on_tws_thread():
         return fn()
-    future = _tws_pool.submit(fn)
+    future = _tws_pool.submit(_run_tws_job, fn)
     try:
         return future.result(timeout=timeout)
     except TimeoutError as exc:
@@ -110,6 +127,12 @@ def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT, soft: boo
             if not soft:
                 _note_tws_unanswered()
             raise
+        # The worker is still busy. A status check or a second board load can
+        # hit this while delayed quotes are still arriving. Warning 10167 means
+        # IBKR is displaying delayed data, not that the session died.
+        started = _tws_job_started
+        if started and time.time() - started < TWS_HANG_SECONDS:
+            raise TimeoutError("Trader Workstation did not answer in time.") from exc
         _note_tws_timeout()
         raise TimeoutError("Trader Workstation did not answer in time.") from exc
 
@@ -819,13 +842,34 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
     if _tws_skipped():
         base["detail"] = "Trader Workstation did not answer in time. Option quotes are blank."
         return base
+    # A board load can keep the TWS thread busy with delayed quotes. Probing
+    # isConnected with a 2 second wait used to disconnect that live session.
+    if _tws_job_running() and _tws_ib is not None:
+        status_name = _market_data_status
+        detail = f"Trader Workstation connected through {cfg.label()}."
+        if status_name:
+            detail = f"{detail} IBKR data status {status_name}."
+            if status_name != "REALTIME":
+                detail = f"{detail} This is not labeled live."
+        base.update({"connected": True, "authenticated": True, "detail": detail, "marketDataStatus": status_name})
+        return base
     try:
         ib = _ensure_tws()
         connected = bool(_run_tws(ib.isConnected, timeout=2.0))
     except Exception as exc:  # noqa: BLE001
         log.info("TWS connect failed: %s", exc)
         if isinstance(exc, TimeoutError):
-            _note_tws_timeout()
+            if _tws_job_running() and _tws_ib is not None:
+                base.update(
+                    {
+                        "connected": True,
+                        "authenticated": True,
+                        "detail": f"Trader Workstation connected through {cfg.label()}.",
+                    }
+                )
+                return base
+            if not _tws_job_running():
+                _note_tws_timeout()
             base["detail"] = "Trader Workstation did not answer in time. Option quotes are blank."
         else:
             _drop_tws()
@@ -1140,7 +1184,7 @@ def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any
         loaded = []
         for start in range(0, len(contracts), 40):
             batch = contracts[start : start + 40]
-            loaded.extend(_stream_tickers(ib, batch, generic, wait_s=2.5))
+            loaded.extend(_stream_tickers(ib, batch, generic, wait_s=TWS_OPTION_STREAM_WAIT))
         return loaded
 
     tickers = _prefer_live_or_delayed(ib, load_option_tickers)

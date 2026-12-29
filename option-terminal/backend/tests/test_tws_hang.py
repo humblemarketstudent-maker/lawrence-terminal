@@ -131,3 +131,27 @@ def test_chain_timeout_does_not_skip_later_expiry_requests():
         raise AssertionError("expected the chain timeout to surface")
     assert ibkr._tws_skip_until == 0
     assert not ibkr._tws_unanswered()
+
+
+def test_busy_tws_worker_timeout_does_not_disconnect():
+    ibkr.reset_status()
+
+    def slow():
+        time.sleep(1.2)
+        return True
+
+    worker = threading.Thread(target=lambda: ibkr._run_tws(slow, timeout=3))
+    worker.start()
+    deadline = time.time() + 1.0
+    while not ibkr._tws_job_running() and time.time() < deadline:
+        time.sleep(0.01)
+    assert ibkr._tws_job_running()
+    try:
+        ibkr._run_tws(lambda: True, timeout=0.2)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("expected the busy worker probe to time out")
+    worker.join()
+    assert ibkr._tws_skip_until == 0
+    assert not ibkr._tws_job_running()
