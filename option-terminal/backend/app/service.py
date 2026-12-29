@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 from typing import Any
 
@@ -17,7 +19,7 @@ OPTIONS_NOTE = (
     "and delayed HKEX option quotes are not used."
 )
 DISCONNECTED_OPTIONS = (
-    "IBKR is disconnected. This chain is blank. Start Client Portal Gateway or TWS, then refresh."
+    "Trader Workstation is not connected. This chain is blank. Log in to Trader Workstation, then refresh."
 )
 
 
@@ -101,9 +103,24 @@ def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
 def board(expiries: dict[str, str] | None = None) -> dict[str, Any]:
     chosen = expiries or {}
     panels = [panel(item, chosen.get(item.id)) for item in BOOK]
+    link = dict(ibkr.status())
+    names = [row["quote"].get("marketDataStatus") for row in panels if row["quote"].get("marketDataStatus")]
+    if names:
+        if any(name != "REALTIME" for name in names):
+            link["marketDataStatus"] = next(name for name in names if name != "REALTIME")
+        else:
+            link["marketDataStatus"] = "REALTIME"
+        if link.get("connected") and link.get("marketDataStatus"):
+            status_name = link["marketDataStatus"]
+            detail = str(link.get("detail") or "IBKR connected.")
+            if f"IBKR data status {status_name}" not in detail:
+                detail = f"{detail} IBKR data status {status_name}."
+            if status_name != "REALTIME" and "not labeled live" not in detail:
+                detail = f"{detail} This is not labeled live."
+            link["detail"] = detail
     return {
         "name": "Option Terminal",
-        "ibkr": ibkr.status(),
+        "ibkr": link,
         "panels": panels,
         "asOf": _now(),
     }
@@ -141,6 +158,23 @@ def _cash_turnover(item: Underlying) -> tuple[float | None, float | None, str | 
     return quote.get("turnover"), quote.get("volume"), quote.get("asOf")
 
 
+def _shortsell_or_skip(
+    code: str,
+    turnover: float | None,
+    volume: float | None,
+    turnover_as_of: str | None,
+) -> dict[str, Any]:
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            shorts = pool.submit(shortsell.for_stock, code, turnover, volume, turnover_as_of).result(timeout=12)
+        if shorts.get("cashTurnover") is not None:
+            shorts["cashTurnover"]["asOf"] = turnover_as_of
+        return shorts
+    except (FuturesTimeout, Exception) as exc:  # noqa: BLE001
+        log.info("Short-sell skipped for %s: %s", code, exc)
+        return shortsell.skipped("Short-sell reports were skipped because they did not load in time.")
+
+
 def underlying_view(raw: str) -> dict[str, Any] | None:
     item = resolve(raw)
     if item is None:
@@ -154,9 +188,7 @@ def underlying_view(raw: str) -> dict[str, Any] | None:
     recent = list(reversed(bars[-10:]))
     turnover, volume, turnover_as_of = _cash_turnover(item)
     if item.kind == "stock" and item.hkex_code:
-        shorts = shortsell.for_stock(item.hkex_code, turnover, volume, turnover_as_of)
-        if shorts.get("cashTurnover") is not None:
-            shorts["cashTurnover"]["asOf"] = turnover_as_of
+        shorts = _shortsell_or_skip(item.hkex_code, turnover, volume, turnover_as_of)
     else:
         shorts = shortsell.not_applicable()
     quote = ibkr.quote_for(item)

@@ -1,5 +1,5 @@
 import { PriceChart } from "./PriceChart.tsx";
-import { formatInt, formatPct, formatPrice } from "./format.ts";
+import { dataFreshnessLabel, formatInt, formatPct, formatPrice } from "./format.ts";
 import type { UnderlyingView as View } from "./types.ts";
 
 function day(value: string | null | undefined): string {
@@ -18,6 +18,8 @@ function field(value: number | string | null | undefined, kind: "price" | "int" 
 
 export function UnderlyingView({ view, onBack }: { view: View; onBack: () => void }) {
   const funds = view.fundamentals.fields || {};
+  const freshness = dataFreshnessLabel(view.ibkr.connected, view.quote.marketDataStatus || view.ibkr.marketDataStatus);
+  const live = freshness === "LIVE";
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="mb-3 flex flex-wrap items-end gap-3">
@@ -34,11 +36,23 @@ export function UnderlyingView({ view, onBack }: { view: View; onBack: () => voi
         <div className="text-[11px] text-dim">{view.quote.note}</div>
       </div>
 
+      <div className={`mb-3 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
+        {!view.ibkr.connected
+          ? "NOT CONNECTED. Trader Workstation is not connected. Option quotes are blank."
+          : freshness === "LIVE"
+            ? "LIVE. IBKR reports REALTIME market data."
+            : freshness === "DELAYED"
+              ? "DELAYED. These are IBKR delayed quotes, not live."
+              : freshness === "FROZEN"
+                ? "FROZEN. These IBKR quotes are not live."
+                : "Trader Workstation is connected. Waiting for IBKR market-data status."}
+      </div>
+
       {!view.ibkr.connected ? (
         <div className="mb-3 border border-down/40 bg-down/10 px-3 py-2 text-[12px] text-down">
           {view.underlying.kind === "stock"
-            ? "IBKR DISCONNECTED. Live quotes are blank. Chart, news, fundamentals, and short-sell reports below are public sources, not option quotes."
-            : "IBKR DISCONNECTED. Live quotes are blank. Chart, news, and info below are public sources, not option quotes."}
+            ? "Chart, news, fundamentals, and short-sell reports below are public sources, not option quotes."
+            : "Chart, news, and info below are public sources, not option quotes."}
         </div>
       ) : null}
 

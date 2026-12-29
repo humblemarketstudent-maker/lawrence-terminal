@@ -1,3 +1,11 @@
+export function dataFreshnessLabel(connected: boolean, status: string | null | undefined): string {
+  if (!connected) return "NOT CONNECTED";
+  if (status === "REALTIME") return "LIVE";
+  if (status === "DELAYED" || status === "FROZEN_DELAYED") return "DELAYED";
+  if (status === "FROZEN") return "FROZEN";
+  return "CONNECTED";
+}
+
 export function formatPrice(value: number | null | undefined, digits?: number): string {
   if (value == null || Number.isNaN(value)) return "—";
   const places = digits ?? (Math.abs(value) >= 1000 ? 2 : Math.abs(value) >= 100 ? 2 : 3);

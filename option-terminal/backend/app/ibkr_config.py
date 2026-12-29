@@ -1,4 +1,4 @@
-"""IBKR connection settings. Defaults to Client Portal Gateway on localhost:5000."""
+"""IBKR connection settings. Defaults to TWS paper trading on localhost:7497."""
 
 from __future__ import annotations
 
@@ -15,15 +15,18 @@ TRANSPORTS = ("cpgateway", "tws")
 
 @dataclass
 class IbkrConfig:
-    transport: str = "cpgateway"
+    transport: str = "tws"
     host: str = "127.0.0.1"
-    port: int = 5000
+    port: int = 7497
     client_id: int = 19
     scheme: str = "https"
 
     def label(self) -> str:
         if self.transport == "tws":
-            return f"TWS {self.host}:{self.port}"
+            session = "paper" if self.port == 7497 else "live" if self.port == 7496 else "TWS"
+            if session == "TWS":
+                return f"TWS {self.host}:{self.port}"
+            return f"TWS {session} {self.host}:{self.port}"
         return f"Client Portal Gateway {self.host}:{self.port}"
 
     def as_dict(self) -> dict[str, Any]:
@@ -48,10 +51,10 @@ def _env_int(name: str, default: int) -> int:
 
 
 def defaults() -> IbkrConfig:
-    transport = (os.getenv("IBKR_TRANSPORT") or "cpgateway").strip().lower()
+    transport = (os.getenv("IBKR_TRANSPORT") or "tws").strip().lower()
     if transport not in TRANSPORTS:
-        transport = "cpgateway"
-    default_port = 7496 if transport == "tws" else 5000
+        transport = "tws"
+    default_port = 7497 if transport == "tws" else 5000
     scheme = (os.getenv("IBKR_SCHEME") or "https").strip().lower()
     if scheme not in {"http", "https"}:
         scheme = "https"

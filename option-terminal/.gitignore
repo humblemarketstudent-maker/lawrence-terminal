@@ -8,3 +8,5 @@ dist/
 *.tsbuildinfo
 .cache/
 backend/ibkr-config.json
+windows/cache/
+windows/dist/

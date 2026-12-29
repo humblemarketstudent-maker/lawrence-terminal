@@ -21,6 +21,7 @@ export type Quote = {
   conid?: number;
   conidVerified?: boolean;
   availability?: string | null;
+  marketDataStatus?: string | null;
 };
 
 export type IbkrStatus = {
@@ -33,6 +34,7 @@ export type IbkrStatus = {
   label: string;
   clientId?: number;
   detail: string;
+  marketDataStatus?: string | null;
 };
 
 export type IbkrConfig = {

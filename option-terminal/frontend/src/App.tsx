@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "./api.ts";
-import { hktClock } from "./format.ts";
+import { dataFreshnessLabel, hktClock } from "./format.ts";
 import { OptionPanel } from "./OptionPanel.tsx";
 import type { Board, IbkrConfig, Panel, UnderlyingView as View } from "./types.ts";
 import { UnderlyingView } from "./UnderlyingView.tsx";
@@ -14,8 +14,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [clock, setClock] = useState(() => hktClock());
   const [host, setHost] = useState("127.0.0.1");
-  const [port, setPort] = useState("5000");
-  const [transport, setTransport] = useState("cpgateway");
+  const [port, setPort] = useState("7497");
+  const [transport, setTransport] = useState("tws");
 
   const loadBoard = useCallback(async () => {
     const next = await api.board();
@@ -118,6 +118,9 @@ export default function App() {
   }
 
   const disconnected = !board?.ibkr.connected;
+  const dataStatus = board?.ibkr.marketDataStatus || null;
+  const freshness = dataFreshnessLabel(!disconnected, dataStatus);
+  const live = freshness === "LIVE";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -151,9 +154,7 @@ export default function App() {
           </form>
           <div className="text-right leading-tight">
             <div className="text-[11px]">{clock} HKT</div>
-            <div className={`text-[10px] ${disconnected ? "text-down" : "text-up"}`}>
-              {disconnected ? "IBKR DISCONNECTED" : "IBKR CONNECTED"}
-            </div>
+            <div className={`text-[12px] font-semibold ${live ? "text-up" : "text-down"}`}>{freshness}</div>
           </div>
         </div>
 
@@ -165,13 +166,13 @@ export default function App() {
             onChange={(event) => {
               const next = event.target.value;
               setTransport(next);
-              if (next === "tws" && port === "5000") setPort("7496");
+              if (next === "tws" && port === "5000") setPort("7497");
               if (next === "cpgateway" && (port === "7496" || port === "7497")) setPort("5000");
             }}
             className="h-7 border border-border bg-background px-2"
           >
+            <option value="tws">TWS paper 7497 / live 7496</option>
             <option value="cpgateway">Client Portal Gateway</option>
-            <option value="tws">TWS</option>
           </select>
           <input
             aria-label="IBKR host"
@@ -188,7 +189,7 @@ export default function App() {
           <button type="submit" className="h-7 border border-border px-2 text-amber">
             APPLY
           </button>
-          <span className={disconnected ? "text-down" : "text-up"}>{board?.ibkr.detail || "Checking IBKR…"}</span>
+          <span className={disconnected || !live ? "text-down" : "text-up"}>{board?.ibkr.detail || "Checking IBKR…"}</span>
         </form>
 
         <div className="flex h-5 items-center px-3 text-[10px] text-dim">
@@ -201,6 +202,18 @@ export default function App() {
         {view ? (
           <UnderlyingView view={view} onBack={() => setView(null)} />
         ) : (
+          <>
+          <div className={`mx-2 mt-2 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
+            {disconnected
+              ? "NOT CONNECTED. Trader Workstation is not connected. Option quotes are blank."
+              : freshness === "LIVE"
+                ? "LIVE. IBKR reports REALTIME market data."
+                : freshness === "DELAYED"
+                  ? "DELAYED. These are IBKR delayed quotes, not live."
+                  : freshness === "FROZEN"
+                    ? "FROZEN. These IBKR quotes are not live."
+                    : "Trader Workstation is connected. Waiting for IBKR market-data status."}
+          </div>
           <div className="grid gap-2 p-2 md:grid-cols-2 xl:grid-cols-4">
             {(board?.panels ?? []).map((panel) => (
               <OptionPanel
@@ -212,13 +225,16 @@ export default function App() {
               />
             ))}
           </div>
+          </>
         )}
       </main>
 
       <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border px-2 text-[10px] text-dim">
         <span className="text-amber">{view?.underlying.display ?? "8 panels"}</span>
         <span>{board?.ibkr.label ?? "IBKR"}</span>
-        <span className={disconnected ? "text-down" : "text-up"}>{disconnected ? "QUOTES BLANK" : "IBKR QUOTES"}</span>
+        <span className={disconnected || !live ? "text-down" : "text-up"}>
+          {freshness}
+        </span>
         <span className="ml-auto">IBKR option quotes only · no HKEX delayed option fallback</span>
       </footer>
     </div>

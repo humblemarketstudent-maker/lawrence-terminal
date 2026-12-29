@@ -19,7 +19,13 @@ import httpx
 
 from app import ibkr_config
 from app.cache import TtlCache
-from app.ibkr_parse import blank_side, quote_from_snapshot, side_from_snapshot
+from app.ibkr_parse import (
+    blank_side,
+    quote_from_snapshot,
+    side_from_snapshot,
+    status_from_availability,
+    status_from_tws,
+)
 from app.numbers import parse_number
 from app.symbols import BOOK, Underlying
 
@@ -31,12 +37,13 @@ _tws_lock = threading.Lock()
 _tws_ib: Any = None
 _status_cache: dict[str, Any] = {"at": 0.0, "payload": None}
 _runtime_scheme: str | None = None
+_market_data_status: str | None = None
 
 SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
 UNDERLYING_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7741"
 
 DISCONNECTED_NOTE = (
-    "IBKR is disconnected. Option quotes, implied volatility, and open interest are blank. "
+    "Trader Workstation is not connected. Option quotes, implied volatility, and open interest are blank. "
     "Delayed HKEX option quotes are not used."
 )
 
@@ -51,18 +58,26 @@ def status(force: bool = False) -> dict[str, Any]:
         payload = _tws_status(cfg)
     else:
         payload = _gateway_status(cfg)
+    payload["marketDataStatus"] = _market_data_status if payload.get("connected") else None
     _status_cache["at"] = now
     _status_cache["payload"] = payload
     return payload
 
 
 def reset_status() -> None:
-    global _runtime_scheme
+    global _runtime_scheme, _market_data_status
     _status_cache["at"] = 0.0
     _status_cache["payload"] = None
     _runtime_scheme = None
+    _market_data_status = None
     _cache.clear()
     _drop_tws()
+
+
+def _remember_status(status_name: str | None) -> None:
+    global _market_data_status
+    if status_name:
+        _market_data_status = status_name
 
 
 def disconnected_quote(item: Underlying, reason: str) -> dict[str, Any]:
@@ -86,6 +101,7 @@ def disconnected_quote(item: Underlying, reason: str) -> dict[str, Any]:
         "asOf": None,
         "source": None,
         "availability": None,
+        "marketDataStatus": None,
         "conid": item.conid,
         "conidVerified": False,
         "note": reason,
@@ -112,13 +128,15 @@ def quote_for(item: Underlying) -> dict[str, Any]:
         )
         payload["conidVerified"] = True
         payload["availability"] = parsed.get("availability")
+        payload["marketDataStatus"] = parsed.get("marketDataStatus")
+        _remember_status(parsed.get("marketDataStatus"))
         payload["previousClose"] = parsed.get("previousClose")
         payload["open"] = parsed.get("open")
         payload["high"] = parsed.get("high")
         payload["low"] = parsed.get("low")
         payload["volume"] = parsed.get("volume")
         return payload
-    return {
+    payload = {
         "id": item.id,
         "display": item.display,
         "name": item.name,
@@ -138,10 +156,13 @@ def quote_for(item: Underlying) -> dict[str, Any]:
         "asOf": datetime.utcnow().isoformat() + "Z",
         "source": "IBKR",
         "availability": parsed.get("availability"),
+        "marketDataStatus": parsed.get("marketDataStatus"),
         "conid": item.conid,
         "conidVerified": True,
-        "note": _availability_note(parsed.get("availability")),
+        "note": _availability_note(parsed.get("availability"), parsed.get("marketDataStatus")),
     }
+    _remember_status(parsed.get("marketDataStatus"))
+    return payload
 
 
 def expiries_for(item: Underlying) -> list[dict[str, Any]]:
@@ -181,17 +202,17 @@ def chain_for(item: Underlying, expiry_id: str) -> dict[str, Any]:
     return _cache.set(key, payload, 8)
 
 
-def _availability_note(code: str | None) -> str:
-    if not code:
-        return "Quote from the connected IBKR session."
-    head = code[0]
-    if head == "R":
-        return "IBKR realtime quote."
-    if head == "D":
-        return "IBKR delayed quote from this session. HKEX delayed option quotes are not used."
-    if head in {"Z", "Y"}:
-        return "IBKR frozen quote from this session."
-    if head == "N":
+def _availability_note(code: str | None, market_status: str | None = None) -> str:
+    status_name = market_status or status_from_availability(code)
+    if status_name == "REALTIME":
+        return "IBKR REALTIME quote. This quote is live."
+    if status_name == "DELAYED":
+        return "IBKR DELAYED quote. This is not a live quote. HKEX delayed option quotes are not used."
+    if status_name == "FROZEN":
+        return "IBKR FROZEN quote."
+    if status_name == "FROZEN_DELAYED":
+        return "IBKR FROZEN_DELAYED quote. This is not a live quote."
+    if code and str(code)[0].upper() == "N":
         return "IBKR reports no market-data subscription for this contract."
     return "Quote from the connected IBKR session."
 
@@ -620,9 +641,36 @@ def _ensure_tws() -> Any:
             timeout=2.5,
             readonly=True,
         )
+        # Ask for live first. If IBKR only has delayed data, the quote path
+        # requests delayed ticks and keeps those prices labeled DELAYED.
         ib.reqMarketDataType(1)
         _tws_ib = ib
         return ib
+
+
+def _tws_request_type(ib: Any, data_type: int) -> None:
+    ib.reqMarketDataType(data_type)
+
+
+def _ticker_has_price(ticker: Any) -> bool:
+    return any(_clean_float(getattr(ticker, field, None)) is not None for field in ("last", "bid", "ask"))
+
+
+def _ticker_is_realtime(ticker: Any) -> bool:
+    return status_from_tws(getattr(ticker, "marketDataType", None)) == "REALTIME" and _ticker_has_price(ticker)
+
+
+def _prefer_live_or_delayed(ib: Any, load_tickers):
+    """Keep IBKR delayed quotes. Use live only when IBKR marks the ticks REALTIME."""
+    _tws_request_type(ib, 1)
+    tickers = load_tickers()
+    if tickers and any(_ticker_is_realtime(ticker) for ticker in tickers):
+        return tickers
+    if tickers and any(_ticker_has_price(ticker) for ticker in tickers):
+        # IBKR already returned delayed, frozen, or frozen-delayed prices.
+        return tickers
+    _tws_request_type(ib, 3)
+    return load_tickers()
 
 
 def _drop_tws() -> None:
@@ -646,7 +694,8 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
         "scheme": None,
         "label": cfg.label(),
         "clientId": cfg.client_id,
-        "detail": f"IBKR disconnected. TWS at {cfg.host}:{cfg.port} is not reachable. Option quotes are blank.",
+        "detail": "Trader Workstation is not connected. Option quotes are blank.",
+        "marketDataStatus": None,
     }
     try:
         ib = _ensure_tws()
@@ -655,7 +704,13 @@ def _tws_status(cfg: ibkr_config.IbkrConfig) -> dict[str, Any]:
         _drop_tws()
         return base
     if ib.isConnected():
-        base.update({"connected": True, "authenticated": True, "detail": f"IBKR connected through {cfg.label()}."})
+        status_name = _market_data_status
+        detail = f"Trader Workstation connected through {cfg.label()}."
+        if status_name:
+            detail = f"{detail} IBKR data status {status_name}."
+            if status_name != "REALTIME":
+                detail = f"{detail} This is not labeled live."
+        base.update({"connected": True, "authenticated": True, "detail": detail, "marketDataStatus": status_name})
         return base
     return base
 
@@ -774,11 +829,14 @@ def _tws_snapshot(conids: list[int]) -> dict[int, dict[str, Any]]:
     ib = _ensure_tws()
     contracts = [Contract(conId=conid) for conid in conids]
     qualified = ib.qualifyContracts(*contracts)
-    tickers = ib.reqTickers(*[contract for contract in qualified if getattr(contract, "conId", 0)])
+    live = [contract for contract in qualified if getattr(contract, "conId", 0)]
+    tickers = _prefer_live_or_delayed(ib, lambda: ib.reqTickers(*live) if live else [])
     out: dict[int, dict[str, Any]] = {}
     for ticker in tickers:
         conid = int(ticker.contract.conId)
         last = _clean_float(ticker.last)
+        status_name = status_from_tws(getattr(ticker, "marketDataType", None))
+        _remember_status(status_name)
         out[conid] = {
             "31": last,
             "84": _clean_float(ticker.bid),
@@ -791,16 +849,25 @@ def _tws_snapshot(conids: list[int]) -> dict[int, dict[str, Any]]:
             "7295": _clean_float(ticker.open),
             "7741": _clean_float(ticker.close),
             "6509": None,
+            "marketDataType": getattr(ticker, "marketDataType", None),
         }
     return out
 
 
 def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
-    tickers = []
-    for contract in contracts:
-        tickers.append(ib.reqMktData(contract, "100,101,106", snapshot=True))
-    ib.sleep(1.2)
+    def load_option_tickers():
+        loaded = []
+        for contract in contracts:
+            loaded.append(ib.reqMktData(contract, "100,101,106", snapshot=True))
+        ib.sleep(1.2)
+        return loaded
+
+    tickers = _prefer_live_or_delayed(ib, load_option_tickers)
+    if tickers and not any(_ticker_is_realtime(ticker) for ticker in tickers) and not any(
+        _ticker_has_price(ticker) for ticker in tickers
+    ):
+        tickers = load_option_tickers()
     for ticker in tickers:
         conid = int(ticker.contract.conId)
         right = str(ticker.contract.right or "").upper()[:1]
@@ -810,6 +877,8 @@ def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any
         if greeks is not None:
             iv = _clean_float(getattr(greeks, "impliedVol", None))
         volume = _clean_float(ticker.volume)
+        status_name = status_from_tws(getattr(ticker, "marketDataType", None))
+        _remember_status(status_name)
         out[conid] = {
             "bid": _clean_float(ticker.bid),
             "ask": _clean_float(ticker.ask),
@@ -817,6 +886,7 @@ def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any
             "volume": None if volume is None else int(volume),
             "openInterest": None if _clean_float(oi) is None else int(oi),
             "impliedVolatility": None if iv is None else (iv * 100.0 if 0 < iv <= 1 else iv),
+            "marketDataStatus": status_name,
         }
     for contract in contracts:
         try:

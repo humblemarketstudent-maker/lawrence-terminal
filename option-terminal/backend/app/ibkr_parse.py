@@ -6,6 +6,34 @@ from typing import Any
 
 from app.numbers import parse_int, parse_number
 
+TWS_DATA_STATUS = {
+    1: "REALTIME",
+    2: "FROZEN",
+    3: "DELAYED",
+    4: "FROZEN_DELAYED",
+}
+GATEWAY_DATA_STATUS = {
+    "R": "REALTIME",
+    "D": "DELAYED",
+    "Z": "FROZEN",
+    "Y": "FROZEN_DELAYED",
+}
+
+
+def status_from_tws(value: Any) -> str | None:
+    try:
+        code = int(value)
+    except (TypeError, ValueError):
+        return None
+    return TWS_DATA_STATUS.get(code)
+
+
+def status_from_availability(code: Any) -> str | None:
+    text = str(code or "").strip().upper()
+    if not text:
+        return None
+    return GATEWAY_DATA_STATUS.get(text[0])
+
 
 def parse_last(value: Any) -> tuple[float | None, str | None]:
     """Return (price, prefix). Prefix C means IBKR marked a prior close, not a last trade."""
@@ -72,6 +100,7 @@ def quote_from_snapshot(row: dict[str, Any] | None) -> dict[str, Any]:
     if change_pct is None and change is not None and previous not in (None, 0):
         change_pct = change / previous * 100.0
     availability = str(_get(data, "6509") or "").strip() or None
+    market_status = status_from_availability(availability) or status_from_tws(_get(data, "marketDataType"))
     return {
         "price": last,
         "bid": parse_number(_strip_prefix(_get(data, "84"))),
@@ -84,6 +113,7 @@ def quote_from_snapshot(row: dict[str, Any] | None) -> dict[str, Any]:
         "low": parse_number(_strip_prefix(_get(data, "71"))),
         "volume": parse_number(_get(data, "87")),
         "availability": availability,
+        "marketDataStatus": market_status,
         "halted": prefix == "H",
     }
 

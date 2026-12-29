@@ -23,9 +23,11 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 
 ## Quotes
 
-Option bid, ask, last, volume, open interest, and implied volatility come from IBKR Client Portal Gateway or TWS on the Windows PC. The default target is Client Portal Gateway at `127.0.0.1:5000`. Host, port, and transport are configurable in the header.
+Option bid, ask, last, volume, open interest, and implied volatility come from IBKR Trader Workstation or Client Portal Gateway on the Windows PC. The default target is TWS paper trading at `127.0.0.1:7497`. Live TWS port `7496` and Client Portal Gateway port `5000` can be selected in the header.
 
-When Gateway or TWS is down, or the session is not logged in, quotes stay blank and the screen says IBKR is disconnected. There is no delayed HKEX option-quote fallback. Prices, implied volatility, and open interest are never invented.
+When Trader Workstation is not connected, quotes stay blank and the screen says **NOT CONNECTED**. It does not claim the data is live or delayed. Until live market data is turned on, the terminal shows the delayed IBKR quotes TWS returns and labels the eight-panel screen and the underlying view **DELAYED**. If IBKR reports `DELAYED` or `FROZEN_DELAYED`, the label is **DELAYED**. When IBKR marks the quotes `REALTIME`, the label is **LIVE**. There is no delayed HKEX option-quote fallback. Prices, implied volatility, and open interest are never invented.
+
+A portable Windows zip can be built with `python3 option-terminal/windows/build_portable.py`. Unzip it and double-click `Start Option Terminal.bat`. That package needs no administrator install and no separate Python or Node install.
 
 Underlying chart, news, fundamentals, and short-sell reports use public sources and are labeled as such. They are not option quotes.
 
@@ -51,9 +53,9 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318).
 
 Optional environment variables:
 
-- `IBKR_TRANSPORT` — `cpgateway` (default) or `tws`
+- `IBKR_TRANSPORT` — `tws` (default) or `cpgateway`
 - `IBKR_HOST` — default `127.0.0.1`
-- `IBKR_PORT` — default `5000` for Client Portal Gateway, or `7496` when transport is `tws`
+- `IBKR_PORT` — default `7497` for TWS paper trading, or `5000` when transport is `cpgateway`. Live TWS usually uses `7496`.
 - `IBKR_CLIENT_ID` — TWS client id, default `19`
 - `IBKR_SCHEME` — `https` (default) or `http`
 

@@ -59,9 +59,9 @@ app.add_middleware(
 
 
 class IbkrConfigIn(BaseModel):
-    transport: str = Field(default="cpgateway")
+    transport: str = Field(default="tws")
     host: str = Field(default="127.0.0.1")
-    port: int = Field(default=5000)
+    port: int = Field(default=7497)
     clientId: int | None = None
     scheme: str | None = None
 
@@ -90,6 +90,7 @@ def _health() -> dict:
             "host": link.get("host"),
             "port": link.get("port"),
             "detail": link.get("detail"),
+            "marketDataStatus": link.get("marketDataStatus"),
         },
     }
 

@@ -67,7 +67,7 @@ def test_disconnected_board_blanks_quotes_and_does_not_use_hkex_options(monkeypa
         assert panel["options"]["available"] is False
         assert panel["options"]["rows"] == []
         assert panel["options"]["expiries"] == []
-        assert "IBKR" in (panel["options"]["reason"] or "")
+        assert panel["options"]["reason"]
         assert panel["underlying"]["conid"]
 
 

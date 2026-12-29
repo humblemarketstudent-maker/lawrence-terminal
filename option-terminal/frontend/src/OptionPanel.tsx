@@ -1,5 +1,5 @@
 import { IvSmileChart } from "./IvSmileChart.tsx";
-import { formatInt, formatIv, formatPct, formatPrice, tone } from "./format.ts";
+import { dataFreshnessLabel, formatInt, formatIv, formatPct, formatPrice, tone } from "./format.ts";
 import type { Panel } from "./types.ts";
 
 function formatStrike(kind: "index" | "stock", value: number): string {
@@ -21,7 +21,7 @@ export function OptionPanel({
   const quote = panel.quote;
   const options = panel.options;
   const emptyIv = disconnected
-    ? "IBKR is disconnected. No implied volatility is plotted."
+    ? "Trader Workstation is not connected. No implied volatility is plotted."
     : "IBKR did not publish implied volatility for this expiry. No IV points are plotted.";
 
   return (
@@ -48,6 +48,11 @@ export function OptionPanel({
           <div className="text-right">
             <div className="text-[16px] leading-none">{quote.price == null ? "—" : formatPrice(quote.price)}</div>
             <div className={`text-[10px] ${tone(quote.change)}`}>{formatPct(quote.changePct)}</div>
+            {!disconnected && quote.marketDataStatus ? (
+              <div className={`text-[10px] ${quote.marketDataStatus === "REALTIME" ? "text-up" : "text-down"}`}>
+                {dataFreshnessLabel(true, quote.marketDataStatus)}
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="mt-1 text-[10px] text-dim">Click for chart, news, info, and trading</div>
@@ -72,7 +77,7 @@ export function OptionPanel({
                 </option>
               ))
             ) : (
-              <option value="">{disconnected ? "IBKR disconnected" : "No expiries"}</option>
+              <option value="">{disconnected ? "Not connected" : "No expiries"}</option>
             )}
           </select>
         </label>

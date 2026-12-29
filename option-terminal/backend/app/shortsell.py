@@ -325,6 +325,35 @@ def for_stock(
     }
 
 
+def skipped(reason: str) -> dict[str, Any]:
+    return {
+        "applicable": True,
+        "hkex": {
+            "tradingDate": None,
+            "session": None,
+            "shares": None,
+            "turnover": None,
+            "name": None,
+            "source": "HKEX daily short selling turnover",
+            "sourceUrl": None,
+            "available": False,
+        },
+        "cashTurnover": None,
+        "shortShareOfTurnoverPct": None,
+        "sfc": {
+            "reportDate": None,
+            "shares": None,
+            "valueHkd": None,
+            "name": None,
+            "source": "SFC weekly aggregated reportable short positions",
+            "sourceUrl": None,
+            "available": False,
+            "history": [],
+        },
+        "note": reason,
+    }
+
+
 def not_applicable() -> dict[str, Any]:
     return {
         "applicable": False,

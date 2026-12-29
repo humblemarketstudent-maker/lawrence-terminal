@@ -1,33 +1,34 @@
-# Windows setup for IBKR
+# Start Option Terminal on Windows
 
-Option Terminal reads option quotes from Interactive Brokers on this PC. The default is Client Portal Gateway at `https://127.0.0.1:5000`. TWS is optional.
+This copy runs on the same Windows PC as Trader Workstation. It does not need an administrator, and it does not need Python or Node installed.
 
-## Client Portal Gateway (preferred)
+## Start
 
-1. Install Java if `java -version` is not already available.
-2. Download the Client Portal Gateway from Interactive Brokers and unzip it.
-3. In that folder, run:
+1. Unzip the Option Terminal folder.
+2. Open Trader Workstation and log in to the paper trading account. Leave it open.
+3. Double-click **Start Option Terminal.bat**.
+4. Chrome opens Option Terminal. Keep the black window open while you use it.
 
-```bat
-bin\run.bat root\conf.yaml
-```
+The terminal looks for Trader Workstation paper trading on this PC at `127.0.0.1` port `7497`.
 
-4. Open `https://localhost:5000` and log in. The browser warning is the gateway's local certificate.
-5. Start Option Terminal on the same PC. Leave host `127.0.0.1` and port `5000`.
-6. Live Hong Kong stock and derivative quotes need the matching IBKR market-data subscriptions.
+If quotes stay blank, turn on the Trader Workstation socket:
 
-If the gateway is stopped or not logged in, every option quote stays blank and the header says `IBKR DISCONNECTED`.
+1. In Trader Workstation, open **File**, then **Global Configuration**, then **API**, then **Settings**.
+2. Tick **Enable ActiveX and Socket Clients**.
+3. Leave the socket port at `7497` for paper trading.
+4. Untick **Read-Only API** only if Trader Workstation refuses the connection. Option Terminal itself never places orders.
+5. Click OK, then refresh Option Terminal.
 
-## TWS
+## Other ports
 
-1. Start TWS or IB Gateway and log in.
-2. Open Global Configuration → API → Settings.
-3. Enable ActiveX and Socket Clients.
-4. Use port `7496` for a live session or `7497` for paper, unless you changed the socket port.
-5. In Option Terminal, set transport to TWS, host `127.0.0.1`, and that port, then Apply.
+- Live Trader Workstation usually uses port `7496`. Change the port in the Option Terminal header and click Apply.
+- Client Portal Gateway uses port `5000`. Choose Client Portal Gateway in the header and click Apply.
 
-Option Terminal connects read-only. It does not place orders.
+## What the screen means
 
-## If Option Terminal runs in Docker on this PC
-
-The container cannot use its own `127.0.0.1` to reach the gateway. Set the host to `host.docker.internal` and keep port `5000`.
+- **NOT CONNECTED** means Trader Workstation is not connected. Option quotes stay blank. The screen does not say LIVE or DELAYED.
+- Until live market data is turned on, Option Terminal shows the delayed IBKR quotes Trader Workstation returns and labels the screen **DELAYED**. Those quotes stay visible. They are not hidden and they are not called live.
+- If IBKR reports **DELAYED** or **FROZEN_DELAYED**, the screen says **DELAYED**.
+- When Trader Workstation marks the quotes **REALTIME**, the screen labels them **LIVE**.
+- Option Terminal does not use delayed HKEX option quotes, and it does not invent prices, strikes, implied volatility, or open interest.
+- Short-sell figures are skipped if those public reports do not load. The rest of the screen still opens.
