@@ -42,11 +42,15 @@ def _blank_options(item: Underlying, reason: str, expiries: list[dict[str, Any]]
     }
 
 
+def _public_expiry(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in row.items() if key != "strikes"}
+
+
 def options_for(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
     link = ibkr.status()
     if not link.get("connected"):
         return _blank_options(item, link.get("detail") or DISCONNECTED_OPTIONS)
-    expiries = ibkr.expiries_for(item)
+    expiries = [_public_expiry(row) for row in ibkr.expiries_for(item)]
     if not expiries:
         return _blank_options(
             item,

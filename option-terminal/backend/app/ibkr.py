@@ -48,8 +48,10 @@ _tws_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="option-tws")
 TWS_CONNECT_TIMEOUT = 4.0
 TWS_REQUEST_TIMEOUT = 8.0
 TWS_CALL_TIMEOUT = 12.0
+TWS_CHAIN_TIMEOUT = 20.0
 TWS_SKIP_SECONDS = 8.0
-TWS_STREAM_WAIT = 3.0
+TWS_STREAM_WAIT = 6.0
+TWS_OPTION_QUOTE_STRIKES = 16
 
 SNAPSHOT_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7633,7638,7741"
 UNDERLYING_FIELDS = "31,70,71,82,83,84,86,87,6509,7295,7741"
@@ -92,7 +94,7 @@ def _on_tws_thread() -> bool:
     return threading.current_thread().name.startswith("option-tws")
 
 
-def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT) -> Any:
+def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT, soft: bool = False) -> Any:
     """Run every TWS call on one thread so the ib_async event loop stays usable."""
     if _on_tws_thread():
         return fn()
@@ -104,7 +106,9 @@ def _run_tws(fn: Callable[[], Any], timeout: float = TWS_CALL_TIMEOUT) -> Any:
         # A finished future means IBKR itself timed out one request.
         # That must not drop a TWS session that is still connected.
         if future.done():
-            _note_tws_unanswered()
+            # A slow option-chain lookup must not skip expiries on the other panels.
+            if not soft:
+                _note_tws_unanswered()
             raise
         _note_tws_timeout()
         raise TimeoutError("Trader Workstation did not answer in time.") from exc
@@ -246,7 +250,10 @@ def expiries_for(item: Underlying) -> list[dict[str, Any]]:
     rows.sort(key=lambda row: (row.get("sortDate") or "9999", 0 if row.get("kind") == "monthly" else 1, row["id"]))
     for row in rows:
         row.pop("sortDate", None)
-    return _cache.set(key, rows, 300)
+    # An empty list after a timeout must not stick for five minutes.
+    if rows:
+        return _cache.set(key, rows, 300)
+    return rows
 
 
 def chain_for(item: Underlying, expiry_id: str) -> dict[str, Any]:
@@ -263,7 +270,9 @@ def chain_for(item: Underlying, expiry_id: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         log.info("IBKR chain %s %s failed: %s", item.id, expiry_id, exc)
         payload = {"rows": [], "asOf": None, "source": "IBKR"}
-    return _cache.set(key, payload, 8)
+    if payload.get("rows"):
+        return _cache.set(key, payload, 8)
+    return payload
 
 
 def _availability_note(code: str | None, market_status: str | None = None) -> str:
@@ -863,12 +872,13 @@ def _tws_expiries(item: Underlying) -> list[dict[str, Any]]:
 
 def _tws_expiries_locked(item: Underlying) -> list[dict[str, Any]]:
     ib = _ensure_tws_locked()
-    chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
+    chains = _tws_secdef_locked(ib, item)
     found: dict[str, dict[str, Any]] = {}
-    for chain in chains:
+    kept = [chain for chain in chains if _keep_chain_exchange(item, str(chain.exchange or ""))]
+    if not kept:
+        kept = list(chains)
+    for chain in kept:
         exchange = str(chain.exchange or "")
-        if exchange and exchange not in {item.ib_exchange, "SMART"}:
-            continue
         trading_class = str(chain.tradingClass or "").upper()
         weekly = trading_class.endswith("W") or trading_class == item.weekly_class
         for expiry in chain.expirations or []:
@@ -883,77 +893,177 @@ def _tws_expiries_locked(item: Underlying) -> list[dict[str, Any]]:
                 "month": maturity[:6],
                 "multiplier": str(chain.multiplier or ""),
                 "exchange": exchange or item.ib_exchange,
+                "strikes": [float(strike) for strike in (chain.strikes or [])],
                 "sortDate": _sort_date(maturity),
             }
     return list(found.values())
 
 
+def _keep_chain_exchange(item: Underlying, exchange: str) -> bool:
+    if not exchange:
+        return True
+    allowed = {item.ib_exchange, "SMART", "HKFE", "SEHK"}
+    return exchange in allowed or item.ib_exchange in exchange
+
+
+def _secdef_attempts(item: Underlying) -> list[tuple[str, str, str]]:
+    attempts = [(item.ib_opt_symbol, "", item.ib_sec_type)]
+    if item.kind == "index":
+        attempts.append((item.ib_opt_symbol, item.ib_exchange, "IND"))
+        attempts.append((item.ib_opt_symbol, item.ib_exchange, "FUT"))
+        if item.monthly_class and item.monthly_class.upper() != item.ib_opt_symbol.upper():
+            attempts.append((item.monthly_class, "", "IND"))
+            attempts.append((item.monthly_class, item.ib_exchange, "FUT"))
+    return attempts
+
+
+def _tws_secdef_locked(ib: Any, item: Underlying) -> list[Any]:
+    key = f"secdef:{item.id}:{item.conid}"
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
+    chains: list[Any] = []
+    for symbol, fut_exchange, sec_type in _secdef_attempts(item):
+        try:
+            found = ib.reqSecDefOptParams(symbol, fut_exchange, sec_type, item.conid)
+        except Exception as exc:  # noqa: BLE001
+            log.info("IBKR option definition %s %s %s failed: %s", item.id, symbol, sec_type, exc)
+            found = []
+        if found:
+            chains = list(found)
+            break
+    if chains:
+        _cache.set(key, chains, 300)
+    return chains
+
+
 def _tws_chain(item: Underlying, expiry_id: str) -> dict[str, Any]:
     _guard_tws_request()
-    return _run_tws(lambda: _tws_chain_locked(item, expiry_id), timeout=TWS_CALL_TIMEOUT + TWS_REQUEST_TIMEOUT)
+    return _run_tws(
+        lambda: _tws_chain_locked(item, expiry_id),
+        timeout=TWS_CHAIN_TIMEOUT + TWS_REQUEST_TIMEOUT,
+        soft=True,
+    )
 
 
 def _tws_chain_locked(item: Underlying, expiry_id: str) -> dict[str, Any]:
-    from ib_async import FuturesOption, Option
-
     chosen = next((row for row in expiries_for(item) if row["id"] == expiry_id), None)
     if chosen is None:
         return {"rows": [], "asOf": None, "source": "IBKR"}
     ib = _ensure_tws_locked()
-    chains = ib.reqSecDefOptParams(item.ib_opt_symbol, "", item.ib_sec_type, item.conid)
-    strikes: list[float] = []
-    multiplier = str(chosen.get("multiplier") or "")
-    exchange = str(chosen.get("exchange") or item.ib_exchange)
-    trading_class = str(chosen.get("tradingClass") or "")
-    for chain in chains:
-        if trading_class and str(chain.tradingClass or "").upper() != trading_class:
-            continue
-        if chosen.get("maturity") not in (chain.expirations or []) and str(chosen.get("maturity")) not in [
-            str(value) for value in (chain.expirations or [])
-        ]:
-            continue
-        strikes = [float(strike) for strike in (chain.strikes or [])]
-        multiplier = multiplier or str(chain.multiplier or "")
-        exchange = str(chain.exchange or exchange)
-        break
+    strikes = _strikes_for_expiry(ib, item, chosen)
     if not strikes:
         return {"rows": [], "asOf": None, "source": "IBKR"}
 
-    factories = (FuturesOption, Option) if item.kind == "index" else (Option,)
-    qualified = []
-    for factory in factories:
-        contracts = []
-        for strike in strikes:
-            for right in ("C", "P"):
-                contracts.append(
-                    factory(
-                        item.ib_opt_symbol,
-                        str(chosen.get("maturity")),
-                        float(strike),
-                        right,
-                        exchange,
-                        multiplier=multiplier,
-                        currency="HKD",
-                        tradingClass=trading_class,
-                    )
-                )
-        qualified = [contract for contract in ib.qualifyContracts(*contracts) if getattr(contract, "conId", 0)]
-        if qualified:
-            break
-    live = [contract for contract in qualified if getattr(contract, "conId", 0)]
-    snaps = _tws_option_quotes(ib, live)
+    # Qualifying every strike at once exceeds the request timeout on a full
+    # HSI chain. Show every strike IBKR listed, and quote a window of them.
+    quote_strikes = _quote_window(strikes, _cached_spot(item.conid))
+    contracts = _qualify_quote_window(ib, item, chosen, quote_strikes)
+    snaps = _tws_option_quotes(ib, contracts) if contracts else {}
     by_key: dict[tuple[float, str], dict[str, Any]] = {}
-    for contract in live:
+    for contract in contracts:
         right = str(contract.right or "").upper()[:1]
         by_key[(float(contract.strike), right)] = snaps.get(int(contract.conId)) or blank_side()
     rows = []
     for strike in strikes:
-        call = by_key.get((float(strike), "C"))
-        put = by_key.get((float(strike), "P"))
-        if call is None and put is None:
-            continue
-        rows.append({"strike": float(strike), "call": call or blank_side(), "put": put or blank_side()})
+        rows.append(
+            {
+                "strike": float(strike),
+                "call": by_key.get((float(strike), "C")) or blank_side(),
+                "put": by_key.get((float(strike), "P")) or blank_side(),
+            }
+        )
     return {"rows": rows, "asOf": datetime.utcnow().isoformat() + "Z", "source": "IBKR"}
+
+
+def _strikes_for_expiry(ib: Any, item: Underlying, chosen: dict[str, Any]) -> list[float]:
+    stored = [float(strike) for strike in (chosen.get("strikes") or [])]
+    if stored:
+        return sorted(set(stored))
+    trading_class = str(chosen.get("tradingClass") or "")
+    maturity = str(chosen.get("maturity") or "")
+    for chain in _tws_secdef_locked(ib, item):
+        if trading_class and str(chain.tradingClass or "").upper() != trading_class:
+            continue
+        expirations = [str(value) for value in (chain.expirations or [])]
+        if maturity and maturity not in expirations:
+            continue
+        strikes = [float(strike) for strike in (chain.strikes or [])]
+        if strikes:
+            return sorted(set(strikes))
+    return []
+
+
+def _cached_spot(conid: int) -> float | None:
+    raw = _cache.get(f"snap:{conid}")
+    parsed = quote_from_snapshot(raw if isinstance(raw, dict) else None)
+    for key in ("price", "bid", "ask"):
+        value = parsed.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _quote_window(strikes: list[float], spot: float | None, width: int = TWS_OPTION_QUOTE_STRIKES) -> list[float]:
+    ordered = sorted(set(strikes))
+    if not ordered:
+        return []
+    if spot is None:
+        mid = len(ordered) // 2
+    else:
+        mid = min(range(len(ordered)), key=lambda index: abs(ordered[index] - spot))
+    start = max(0, mid - width)
+    end = min(len(ordered), mid + width + 1)
+    return ordered[start:end]
+
+
+def _qualify_quote_window(ib: Any, item: Underlying, chosen: dict[str, Any], strikes: list[float]) -> list[Any]:
+    from ib_async import FuturesOption, Option
+
+    if not strikes:
+        return []
+    factories = (FuturesOption, Option) if item.kind == "index" else (Option, FuturesOption)
+    exchange = str(chosen.get("exchange") or item.ib_exchange)
+    trading_class = str(chosen.get("tradingClass") or "")
+    multiplier = str(chosen.get("multiplier") or "")
+    maturity = str(chosen.get("maturity") or "")
+    symbols = [item.ib_opt_symbol]
+    if trading_class and trading_class not in symbols:
+        symbols.append(trading_class)
+    previous_timeout = ib.RequestTimeout
+    ib.RequestTimeout = max(previous_timeout, 12.0)
+    try:
+        for factory in factories:
+            for symbol in symbols:
+                contracts = []
+                for strike in strikes:
+                    for right in ("C", "P"):
+                        contracts.append(
+                            factory(
+                                symbol,
+                                maturity,
+                                float(strike),
+                                right,
+                                exchange,
+                                multiplier=multiplier,
+                                currency="HKD",
+                                tradingClass=trading_class,
+                            )
+                        )
+                try:
+                    qualified = [
+                        contract
+                        for contract in ib.qualifyContracts(*contracts)
+                        if contract is not None and getattr(contract, "conId", 0)
+                    ]
+                except Exception as exc:  # noqa: BLE001
+                    log.info("IBKR option qualify %s failed: %s", item.id, exc)
+                    qualified = []
+                if qualified:
+                    return qualified
+    finally:
+        ib.RequestTimeout = previous_timeout
+    return []
 
 
 def prefetch_book_quotes() -> None:
@@ -1022,8 +1132,16 @@ def _tws_snapshot_locked(conids: list[int]) -> dict[int, dict[str, Any]]:
 
 def _tws_option_quotes(ib: Any, contracts: list[Any]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
+    # Delayed IBKR streams allow generic ticks 101 and 106. Tick 100 can
+    # reject a delayed option request, which would leave bid and ask blank.
+    generic = "101,106" if _market_data_status in {"DELAYED", "FROZEN_DELAYED"} else "100,101,106"
+
     def load_option_tickers():
-        return _stream_tickers(ib, contracts, "100,101,106", wait_s=2.5)
+        loaded = []
+        for start in range(0, len(contracts), 40):
+            batch = contracts[start : start + 40]
+            loaded.extend(_stream_tickers(ib, batch, generic, wait_s=2.5))
+        return loaded
 
     tickers = _prefer_live_or_delayed(ib, load_option_tickers)
     for ticker in tickers:

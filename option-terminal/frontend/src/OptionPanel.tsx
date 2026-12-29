@@ -99,10 +99,12 @@ export function OptionPanel({
           <thead className="sticky top-0 bg-panel text-dim">
             <tr>
               <th className="px-1 py-1 text-right font-normal">C Bid</th>
+              <th className="px-1 py-1 text-right font-normal">C Ask</th>
               <th className="px-1 py-1 text-right font-normal">C IV</th>
               <th className="px-1 py-1 text-right font-normal">C OI</th>
               <th className="px-1 py-1 text-center font-normal text-amber">Strike</th>
               <th className="px-1 py-1 text-left font-normal">P Bid</th>
+              <th className="px-1 py-1 text-left font-normal">P Ask</th>
               <th className="px-1 py-1 text-left font-normal">P IV</th>
               <th className="px-1 py-1 text-left font-normal">P OI</th>
             </tr>
@@ -112,17 +114,19 @@ export function OptionPanel({
               options.rows.map((row) => (
                 <tr key={row.strike} className="border-t border-border">
                   <td className="px-1 py-0.5 text-right">{formatPrice(row.call.bid)}</td>
+                  <td className="px-1 py-0.5 text-right">{formatPrice(row.call.ask)}</td>
                   <td className="px-1 py-0.5 text-right">{formatIv(row.call.impliedVolatility)}</td>
                   <td className="px-1 py-0.5 text-right">{formatInt(row.call.openInterest)}</td>
                   <td className="px-1 py-0.5 text-center text-amber">{formatStrike(panel.underlying.kind, row.strike)}</td>
                   <td className="px-1 py-0.5 text-left">{formatPrice(row.put.bid)}</td>
+                  <td className="px-1 py-0.5 text-left">{formatPrice(row.put.ask)}</td>
                   <td className="px-1 py-0.5 text-left">{formatIv(row.put.impliedVolatility)}</td>
                   <td className="px-1 py-0.5 text-left">{formatInt(row.put.openInterest)}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={7} className="px-2 py-4 text-center text-[11px] text-muted">
+                <td colSpan={9} className="px-2 py-4 text-center text-[11px] text-muted">
                   {options.reason || "Option quotes are blank."}
                 </td>
               </tr>

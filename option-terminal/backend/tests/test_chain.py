@@ -1,3 +1,4 @@
+from app import ibkr
 from app.ibkr_parse import parse_iv, parse_last, quote_from_snapshot, side_from_snapshot
 from app.service import board, options_for
 from app.symbols import resolve
@@ -116,3 +117,37 @@ def test_connected_chain_keeps_blank_ibkr_fields(monkeypatch):
     assert payload["rows"][0]["call"]["last"] is None
     assert payload["rows"][0]["call"]["openInterest"] is None
     assert payload["rows"][0]["put"]["impliedVolatility"] is None
+
+
+def test_hong_kong_option_exchanges_are_kept():
+    hsi = resolve("HSI")
+    tencent = resolve("700")
+    assert hsi is not None and tencent is not None
+    assert ibkr._keep_chain_exchange(hsi, "HKFE")
+    assert ibkr._keep_chain_exchange(tencent, "SEHK")
+    assert ibkr._keep_chain_exchange(tencent, "SMART")
+    assert ibkr._keep_chain_exchange(tencent, "")
+
+
+def test_quote_window_uses_ibkr_strikes_only():
+    strikes = [100.0, 110.0, 120.0, 130.0, 140.0]
+    assert ibkr._quote_window(strikes, 121.0, width=1) == [110.0, 120.0, 130.0]
+    assert ibkr._quote_window(strikes, None, width=1) == [110.0, 120.0, 130.0]
+
+
+def test_empty_expiries_are_not_cached(monkeypatch):
+    item = resolve("HSI")
+    assert item is not None
+    ibkr.reset_status()
+    monkeypatch.setattr(ibkr, "status", lambda force=False: {"connected": True, "transport": "tws", "host": "127.0.0.1", "port": 7497})
+    monkeypatch.setattr(ibkr.ibkr_config, "current", lambda: ibkr.ibkr_config.IbkrConfig(transport="tws", host="127.0.0.1", port=7497, client_id=19))
+    calls = {"n": 0}
+
+    def fake_expiries(_item):
+        calls["n"] += 1
+        return []
+
+    monkeypatch.setattr(ibkr, "_tws_expiries", fake_expiries)
+    assert ibkr.expiries_for(item) == []
+    assert ibkr.expiries_for(item) == []
+    assert calls["n"] == 2

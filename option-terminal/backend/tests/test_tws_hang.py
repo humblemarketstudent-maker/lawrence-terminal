@@ -115,3 +115,19 @@ def test_ibkr_request_timeout_does_not_drop_a_live_session():
         raise AssertionError("expected the request timeout to surface")
     assert ibkr._tws_skip_until == 0
     assert ibkr._tws_unanswered()
+
+
+def test_chain_timeout_does_not_skip_later_expiry_requests():
+    ibkr.reset_status()
+
+    def boom():
+        raise TimeoutError("chain")
+
+    try:
+        ibkr._run_tws(boom, timeout=2, soft=True)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("expected the chain timeout to surface")
+    assert ibkr._tws_skip_until == 0
+    assert not ibkr._tws_unanswered()
