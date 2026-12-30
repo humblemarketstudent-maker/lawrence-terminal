@@ -17,7 +17,8 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 
 - The main screen shows one underlying's option chain. An underlying dropdown switches among HSI, HSCEI, HSTECH, Tencent, Alibaba, Xiaomi, Meituan, and HSBC.
 - Only the selected underlying is loaded. The chain fills in as that underlying's IBKR quotes arrive.
-- The chain keeps calls on the left, strike and expiry in the middle, and puts on the right. It shows bid, ask, last, implied volatility, volume, and open interest only when IBKR returns them. A missing field stays blank.
+- The chain keeps calls on the left, strike and expiry in the middle, and puts on the right. On both sides the columns are Bid, Ask, Last, Volume, OI, IV. A field stays blank when IBKR does not return it.
+- IV is the implied volatility IBKR returns with the option quote. The terminal does not calculate IV. A missing IV stays blank.
 - The expiry dropdown lists monthly and weekly expiries from IBKR. Weeklies are marked `Weekly`.
 - The strike-versus-IV chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
 - Chart, news, info opens the underlying chart, news, info, and recent trading. Stock views also show fundamentals and short-sell figures.
