@@ -31,5 +31,6 @@ If quotes stay blank, turn on the Trader Workstation socket:
 - Until live market data is turned on, Option Terminal shows the delayed IBKR quotes Trader Workstation returns and labels the screen **DELAYED**. Those quotes stay visible. They are not hidden and they are not called live.
 - If IBKR reports **DELAYED** or **FROZEN_DELAYED**, the screen says **DELAYED**.
 - When Trader Workstation marks the quotes **REALTIME**, the screen labels them **LIVE**.
+- The main screen shows one underlying. Use the underlying dropdown to switch. Only that chain is loaded.
 - Option Terminal does not use delayed HKEX option quotes, and it does not invent prices, strikes, implied volatility, or open interest.
 - Short-sell figures are skipped if those public reports do not load. The rest of the screen still opens.

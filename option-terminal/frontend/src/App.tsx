@@ -1,46 +1,102 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./api.ts";
-import { blankBoard } from "./blankBoard.ts";
+import { blankPanelFor, BOOK_CHOICES, disconnectedBoard } from "./blankBoard.ts";
 import { dataFreshnessLabel, hktClock } from "./format.ts";
 import { OptionPanel } from "./OptionPanel.tsx";
-import type { Board, IbkrConfig, Panel, UnderlyingView as View } from "./types.ts";
+import type { IbkrConfig, IbkrStatus, Panel, UnderlyingView as View } from "./types.ts";
 import { UnderlyingView } from "./UnderlyingView.tsx";
 
+const CHECKING: IbkrStatus = {
+  connected: false,
+  transport: "tws",
+  host: "127.0.0.1",
+  port: 7497,
+  label: "TWS paper 127.0.0.1:7497",
+  detail: "Checking IBKR…",
+  marketDataStatus: null,
+};
+
+function statusFromPanel(link: IbkrStatus, panel: Panel): IbkrStatus {
+  const name = panel.quote.marketDataStatus || link.marketDataStatus || null;
+  return { ...link, marketDataStatus: name };
+}
+
 export default function App() {
-  const [board, setBoard] = useState<Board | null>(() => blankBoard());
+  const [selectedId, setSelectedId] = useState("HSI");
+  const [panel, setPanel] = useState<Panel>(() => blankPanelFor("HSI"));
+  const [ibkr, setIbkr] = useState<IbkrStatus>(CHECKING);
   const [config, setConfig] = useState<IbkrConfig | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [command, setCommand] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [filling, setFilling] = useState(true);
+  const [statusReady, setStatusReady] = useState(false);
   const [clock, setClock] = useState(() => hktClock());
   const [host, setHost] = useState("127.0.0.1");
   const [port, setPort] = useState("7497");
   const [transport, setTransport] = useState("tws");
+  const loadGeneration = useRef(0);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
 
-  const loadBoard = useCallback(async () => {
-    const next = await api.board();
-    setBoard(next);
-    return next;
+  const loadSelected = useCallback(async (id: string, expiry?: string, keepRows = false) => {
+    const generation = loadGeneration.current + 1;
+    loadGeneration.current = generation;
+    setFilling(true);
+    setError(null);
+    if (!keepRows) setPanel(blankPanelFor(id));
+    try {
+      const status = await api.ibkrStatus();
+      if (loadGeneration.current !== generation) return;
+      setStatusReady(true);
+      setIbkr(status);
+      if (!status.connected) {
+        setPanel({
+          ...blankPanelFor(id),
+          quote: { ...blankPanelFor(id).quote, note: disconnectedBoard().ibkr.detail },
+          options: {
+            ...blankPanelFor(id).options,
+            reason: "Trader Workstation is not connected. Option quotes are blank.",
+            note: "Trader Workstation is not connected. Option quotes are blank.",
+          },
+        });
+        return;
+      }
+      const next = await api.panel(id, expiry);
+      if (loadGeneration.current !== generation) return;
+      setPanel(next);
+      if (next.ibkr) setIbkr(statusFromPanel(next.ibkr, next));
+      else setIbkr(statusFromPanel(status, next));
+    } catch {
+      if (loadGeneration.current !== generation) return;
+      setStatusReady(true);
+      setPanel((current) => {
+        if (keepRows && current.underlying.id === id && (current.quote.price != null || current.options.rows.length)) {
+          return current;
+        }
+        return blankPanelFor(id);
+      });
+      setError("That option chain did not load from IBKR.");
+    } finally {
+      if (loadGeneration.current === generation) setFilling(false);
+    }
   }, []);
 
   useEffect(() => {
     void (async () => {
       try {
-        const [nextBoard, nextConfig] = await Promise.all([api.board(), api.ibkrConfig()]);
-        setBoard(nextBoard);
+        const nextConfig = await api.ibkrConfig();
         setConfig(nextConfig);
         setHost(nextConfig.host);
         setPort(String(nextConfig.port));
         setTransport(nextConfig.transport);
       } catch {
-        setBoard(blankBoard());
-        setError("Option Terminal did not load.");
-      } finally {
-        setLoading(false);
+        setError("IBKR settings did not load.");
       }
+      await loadSelected(selectedRef.current);
     })();
-  }, []);
+  }, [loadSelected]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(hktClock()), 1000);
@@ -52,11 +108,17 @@ export default function App() {
       if (view) {
         void api.underlying(view.underlying.id).then(setView).catch(() => undefined);
       } else {
-        void loadBoard().catch(() => undefined);
+        void loadSelected(selectedRef.current, undefined, true);
       }
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [loadBoard, view]);
+  }, [loadSelected, view]);
+
+  async function chooseUnderlying(id: string) {
+    setSelectedId(id);
+    setView(null);
+    await loadSelected(id);
+  }
 
   async function openUnderlying(id: string) {
     setLoading(true);
@@ -70,19 +132,8 @@ export default function App() {
     }
   }
 
-  async function changeExpiry(panel: Panel, expiry: string) {
-    try {
-      const next = await api.panel(panel.underlying.id, expiry);
-      setBoard((current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          panels: current.panels.map((row) => (row.underlying.id === next.underlying.id ? next : row)),
-        };
-      });
-    } catch {
-      setError("That expiry did not load from IBKR.");
-    }
+  async function changeExpiry(expiry: string) {
+    await loadSelected(selectedId, expiry);
   }
 
   async function onSubmit(event: FormEvent) {
@@ -92,7 +143,7 @@ export default function App() {
     try {
       const hit = await api.resolve(typed);
       setCommand(hit.id);
-      await openUnderlying(hit.id);
+      await chooseUnderlying(hit.id);
     } catch {
       setError("That code is not on the Option Terminal book. Use HSI, HSCEI, HSTECH, 700, 9988, 1810, 3690, or 5.");
     }
@@ -111,7 +162,7 @@ export default function App() {
       });
       setConfig(saved.config);
       setView(null);
-      await loadBoard();
+      await loadSelected(selectedId);
     } catch {
       setError("IBKR host or port was not accepted.");
     } finally {
@@ -119,9 +170,9 @@ export default function App() {
     }
   }
 
-  const disconnected = !board?.ibkr.connected;
-  const dataStatus = board?.ibkr.marketDataStatus || null;
-  const freshness = dataFreshnessLabel(!disconnected, dataStatus);
+  const disconnected = statusReady && !ibkr.connected;
+  const dataStatus = panel.quote.marketDataStatus || ibkr.marketDataStatus || null;
+  const freshness = !statusReady ? "CHECKING" : dataFreshnessLabel(!disconnected, dataStatus);
   const live = freshness === "LIVE";
 
   return (
@@ -130,8 +181,23 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-3 px-3 py-2">
           <div className="shrink-0">
             <div className="text-[13px] font-semibold tracking-[0.18em] text-amber">OPTION TERMINAL</div>
-            <div className="text-[10px] text-dim">Eight Hong Kong option chains</div>
+            <div className="text-[10px] text-dim">One Hong Kong option chain</div>
           </div>
+          <label className="flex items-center gap-2 text-[11px] text-muted">
+            <span className="uppercase tracking-[0.12em] text-amber">Underlying</span>
+            <select
+              aria-label="Underlying"
+              value={selectedId}
+              onChange={(event) => void chooseUnderlying(event.target.value)}
+              className="h-8 border border-border bg-background px-2 text-[12px] text-foreground outline-none focus:border-amber"
+            >
+              {BOOK_CHOICES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(event) => void onSubmit(event)}>
             <input
               value={command}
@@ -148,7 +214,7 @@ export default function App() {
               className="h-8 border border-border px-3 text-[12px] text-amber"
               onClick={() => {
                 setView(null);
-                void loadBoard();
+                void loadSelected(selectedId, panel.options.expiry?.id, true);
               }}
             >
               REFRESH
@@ -191,52 +257,47 @@ export default function App() {
           <button type="submit" className="h-7 border border-border px-2 text-amber">
             APPLY
           </button>
-          <span className={disconnected || !live ? "text-down" : "text-up"}>{board?.ibkr.detail || "Checking IBKR…"}</span>
+          <span className={disconnected || !live ? "text-down" : "text-up"}>{ibkr.detail || "Checking IBKR…"}</span>
         </form>
 
         <div className="flex h-5 items-center px-3 text-[10px] text-dim">
-          {error ? <span className="text-down">{error}</span> : <span>Eight panels stay on screen. Click a panel for the underlying. Quotes stay blank while IBKR is down.</span>}
-          {loading ? <span className="ml-auto text-amber">LOAD</span> : null}
+          {error ? <span className="text-down">{error}</span> : <span>Choose one underlying. The chain fills in as IBKR quotes arrive. Quotes stay blank while IBKR is down.</span>}
+          {loading || filling ? <span className="ml-auto text-amber">LOAD</span> : null}
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-auto">
+      <main className="flex min-h-0 flex-1 flex-col overflow-auto p-2">
         {view ? (
           <UnderlyingView view={view} onBack={() => setView(null)} />
         ) : (
           <>
-          <div className={`mx-2 mt-2 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
-            {disconnected
-              ? "NOT CONNECTED. Trader Workstation is not connected. Option quotes are blank."
-              : freshness === "LIVE"
-                ? "LIVE. IBKR reports REALTIME market data."
-                : freshness === "DELAYED"
-                  ? "DELAYED. These are IBKR delayed quotes, not live."
-                  : freshness === "FROZEN"
-                    ? "FROZEN. These IBKR quotes are not live."
-                    : "Trader Workstation is connected. Waiting for IBKR market-data status."}
-          </div>
-          <div className="grid gap-2 p-2 md:grid-cols-2 xl:grid-cols-4">
-            {(board?.panels ?? []).map((panel) => (
-              <OptionPanel
-                key={panel.underlying.id}
-                panel={panel}
-                disconnected={disconnected}
-                onOpen={() => void openUnderlying(panel.underlying.id)}
-                onExpiry={(expiry) => void changeExpiry(panel, expiry)}
-              />
-            ))}
-          </div>
+            <div className={`mb-2 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
+              {!statusReady
+                ? "Checking IBKR. This chain fills in as quotes arrive."
+                : disconnected
+                  ? "NOT CONNECTED. Trader Workstation is not connected. Option quotes are blank."
+                  : freshness === "LIVE"
+                    ? "LIVE. IBKR reports REALTIME market data."
+                    : freshness === "DELAYED"
+                      ? "DELAYED. These are IBKR delayed quotes, not live."
+                      : freshness === "FROZEN"
+                        ? "FROZEN. These IBKR quotes are not live."
+                        : "Trader Workstation is connected. Waiting for IBKR market-data status."}
+            </div>
+            <OptionPanel
+              panel={panel}
+              disconnected={disconnected}
+              onOpen={() => void openUnderlying(panel.underlying.id)}
+              onExpiry={(expiry) => void changeExpiry(expiry)}
+            />
           </>
         )}
       </main>
 
       <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border px-2 text-[10px] text-dim">
-        <span className="text-amber">{view?.underlying.display ?? "8 panels"}</span>
-        <span>{board?.ibkr.label ?? "IBKR"}</span>
-        <span className={disconnected || !live ? "text-down" : "text-up"}>
-          {freshness}
-        </span>
+        <span className="text-amber">{view?.underlying.display ?? panel.underlying.display}</span>
+        <span>{ibkr.label}</span>
+        <span className={disconnected || !live ? "text-down" : "text-up"}>{freshness}</span>
         <span className="ml-auto">IBKR option quotes only · no HKEX delayed option fallback</span>
       </footer>
     </div>

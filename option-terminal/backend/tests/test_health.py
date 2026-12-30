@@ -17,6 +17,16 @@ def test_health_endpoints():
         assert body["ibkr"]["connected"] in {True, False}
 
 
+def test_one_panel_returns_without_loading_the_whole_board():
+    response = client.get("/api/panel/HSI")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["underlying"]["id"] == "HSI"
+    assert "quote" in body
+    assert "options" in body
+    assert "ibkr" in body
+
+
 def test_resolve_bare_codes():
     assert client.get("/api/resolve", params={"q": "700"}).json()["id"] == "0700.HK"
     assert client.get("/api/resolve", params={"q": "5"}).json()["id"] == "0005.HK"

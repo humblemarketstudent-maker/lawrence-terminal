@@ -24,7 +24,7 @@ export function UnderlyingView({ view, onBack }: { view: View; onBack: () => voi
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <button type="button" onClick={onBack} className="h-8 border border-border px-3 text-[12px] text-amber">
-          BACK TO PANELS
+          BACK TO CHAIN
         </button>
         <div>
           <div className="text-[11px] text-amber">
