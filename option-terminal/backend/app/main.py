@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -9,12 +10,12 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import ibkr, ibkr_config
-from app.service import board, book, desk, underlying_view
+from app.service import board, book, desk, panel_events, underlying_view
 from app.symbols import resolve
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -160,6 +161,19 @@ def api_desk(symbol: str, expiry: str | None = None):
     if payload is None:
         raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
     return payload
+
+
+@app.get("/api/panel/{symbol}/events")
+def api_panel_events(symbol: str, expiry: str | None = None):
+    item = resolve(symbol)
+    if item is None:
+        raise HTTPException(status_code=404, detail="That code is not one of the eight Option Terminal underlyings.")
+
+    def generate():
+        for event in panel_events(item, expiry):
+            yield json.dumps(event) + "\n"
+
+    return StreamingResponse(generate(), media_type="application/x-ndjson")
 
 
 @app.get("/api/panel/{symbol:path}")

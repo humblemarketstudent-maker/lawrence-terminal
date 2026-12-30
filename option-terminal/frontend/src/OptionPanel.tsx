@@ -27,11 +27,13 @@ export function OptionPanel({
   disconnected,
   onOpen,
   onExpiry,
+  onEnlargeGraph,
 }: {
   panel: Panel;
   disconnected: boolean;
   onOpen: () => void;
   onExpiry: (expiry: string) => void;
+  onEnlargeGraph: () => void;
 }) {
   const quote = panel.quote;
   const options = panel.options;
@@ -88,10 +90,13 @@ export function OptionPanel({
             )}
           </select>
         </label>
-        <div className="text-[11px] text-dim">Calls on the left. Strike and expiry in the middle. Puts on the right.</div>
+        <div className="text-[11px] text-dim">
+          Calls on the left. Strike and expiry in the middle. Puts on the right.
+          {panel.options.note.includes("within 10%") ? " Strikes within 10% of the IBKR underlying price." : ""}
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-[160px] flex-1 overflow-auto">
         <table className="w-full border-collapse text-[12px]">
           <thead className="sticky top-0 bg-panel text-dim">
             <tr className="border-b border-border">
@@ -160,7 +165,7 @@ export function OptionPanel({
           spot={quote.price}
           formatStrike={(value) => formatStrike(panel.underlying.kind, value)}
           emptyMessage={emptyIv}
-          compact
+          onEnlarge={onEnlargeGraph}
         />
       </div>
     </article>

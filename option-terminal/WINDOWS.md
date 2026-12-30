@@ -32,5 +32,8 @@ If quotes stay blank, turn on the Trader Workstation socket:
 - If IBKR reports **DELAYED** or **FROZEN_DELAYED**, the screen says **DELAYED**.
 - When Trader Workstation marks the quotes **REALTIME**, the screen labels them **LIVE**.
 - The main screen shows one underlying. Use the underlying dropdown to switch. Only that chain is loaded.
+- When IBKR returns the underlying price, the chain shows strikes within 10% of that latest price and requests quotes only for those strikes. The range moves when the underlying price moves.
+- The expiry dropdown keeps a rolling three-month window from today. Passed expiries and later expiries are left out, and quotes are not requested for them.
+- The graph under the chain is Strike versus IV for the selected expiry. It is larger than a compact strip. Strike is across the bottom and IV is up the side. Calls and puts use separate colors. Enlarge graph opens that graph in its own panel, large enough to read on Windows Chrome. Back to option chain returns to the chain. The graph uses only IV that IBKR returned.
 - Option Terminal does not use delayed HKEX option quotes, and it does not invent prices, strikes, implied volatility, or open interest.
 - Short-sell figures are skipped if those public reports do not load. The rest of the screen still opens.
