@@ -5,11 +5,50 @@ import type { ChainRow } from "./types.ts";
 
 const CALL_COLOR = "#00c853";
 const PUT_COLOR = "#ff6d3a";
-const WIDTH = 1200;
-const HEIGHT = 560;
-const PAD = { top: 32, right: 32, bottom: 64, left: 84 };
-const CHAIN_CLASS = "block h-auto min-h-[420px] w-full";
-const PANEL_CLASS = "block h-[calc(100vh-240px)] min-h-[620px] w-full";
+
+type ChartLayout = {
+  width: number;
+  height: number;
+  pad: { top: number; right: number; bottom: number; left: number };
+  tickFont: number;
+  axisFont: number;
+  emptyFont: number;
+  pointRadius: number;
+  strokeWidth: number;
+  xTickCount: number;
+  yTickCount: number;
+  className: string;
+};
+
+// The chain graph previously used viewBox height 560 and rendered about 651px
+// tall on a 1440-wide window. One third of that height is viewBox height 187.
+const CHAIN_LAYOUT: ChartLayout = {
+  width: 1200,
+  height: 187,
+  pad: { top: 16, right: 18, bottom: 34, left: 58 },
+  tickFont: 12,
+  axisFont: 13,
+  emptyFont: 13,
+  pointRadius: 3,
+  strokeWidth: 1.8,
+  xTickCount: 8,
+  yTickCount: 4,
+  className: "block h-auto w-full",
+};
+
+const PANEL_LAYOUT: ChartLayout = {
+  width: 1200,
+  height: 560,
+  pad: { top: 32, right: 32, bottom: 64, left: 84 },
+  tickFont: 16,
+  axisFont: 18,
+  emptyFont: 18,
+  pointRadius: 5,
+  strokeWidth: 3,
+  xTickCount: 8,
+  yTickCount: 6,
+  className: "block h-[calc(100vh-240px)] min-h-[620px] w-full",
+};
 
 function extent(values: number[], fallbackMin: number, fallbackMax: number): [number, number] {
   if (!values.length) return [fallbackMin, fallbackMax];
@@ -88,19 +127,20 @@ function ChartFrame({
   );
 }
 
-function AxisLabels({ plotW, plotH }: { plotW: number; plotH: number }) {
+function AxisLabels({ layout, plotW, plotH }: { layout: ChartLayout; plotW: number; plotH: number }) {
+  const axisX = layout.pad.left > 60 ? 26 : 16;
   return (
     <>
-      <text x={PAD.left + plotW / 2} y={HEIGHT - 14} textAnchor="middle" fill="#e6e8ee" fontSize="18">
+      <text x={layout.pad.left + plotW / 2} y={layout.height - 8} textAnchor="middle" fill="#e6e8ee" fontSize={layout.axisFont}>
         Strike
       </text>
       <text
-        x="26"
-        y={PAD.top + plotH / 2}
+        x={axisX}
+        y={layout.pad.top + plotH / 2}
         textAnchor="middle"
         fill="#e6e8ee"
-        fontSize="18"
-        transform={`rotate(-90 26 ${PAD.top + plotH / 2})`}
+        fontSize={layout.axisFont}
+        transform={`rotate(-90 ${axisX} ${layout.pad.top + plotH / 2})`}
       >
         IV
       </text>
@@ -127,21 +167,21 @@ export function IvSmileChart({
   onEnlarge?: () => void;
   onBack?: () => void;
 }) {
+  const layout = size === "panel" ? PANEL_LAYOUT : CHAIN_LAYOUT;
   const series = useMemo(() => ivSeries(rows), [rows]);
   const points = [...series.calls, ...series.puts];
-  const plotW = WIDTH - PAD.left - PAD.right;
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const plotW = layout.width - layout.pad.left - layout.pad.right;
+  const plotH = layout.height - layout.pad.top - layout.pad.bottom;
   const emptyText = emptyMessage || "IBKR did not publish implied volatility for this expiry. No IV points are plotted.";
-  const chartClass = size === "panel" ? PANEL_CLASS : CHAIN_CLASS;
 
   if (!points.length) {
     return (
       <section className="shrink-0 border border-border bg-panel" aria-label="Strike versus implied volatility">
         <ChartFrame expiryLabel={expiryLabel} callCount={0} putCount={0} onEnlarge={onEnlarge} onBack={onBack} />
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className={chartClass} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
-          <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
-          <AxisLabels plotW={plotW} plotH={plotH} />
-          <text x={PAD.left + plotW / 2} y={PAD.top + plotH / 2} textAnchor="middle" fill="#c5c9d3" fontSize="18">
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className={layout.className} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
+          <rect x={layout.pad.left} y={layout.pad.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
+          <AxisLabels layout={layout} plotW={plotW} plotH={plotH} />
+          <text x={layout.pad.left + plotW / 2} y={layout.pad.top + plotH / 2} textAnchor="middle" fill="#c5c9d3" fontSize={layout.emptyFont}>
             {emptyText}
           </text>
         </svg>
@@ -161,13 +201,13 @@ export function IvSmileChart({
   );
   const yMin = Math.max(0, yMinRaw);
   const yMax = yMaxRaw;
-  const xOf = (strike: number) => PAD.left + ((strike - xMin) / (xMax - xMin)) * plotW;
-  const yOf = (iv: number) => PAD.top + (1 - (iv - yMin) / (yMax - yMin)) * plotH;
+  const xOf = (strike: number) => layout.pad.left + ((strike - xMin) / (xMax - xMin)) * plotW;
+  const yOf = (iv: number) => layout.pad.top + (1 - (iv - yMin) / (yMax - yMin)) * plotH;
   const xTicks = strikeTicks(
     points.map((point) => point.strike),
-    8,
+    layout.xTickCount,
   );
-  const yTicks = ticks(yMin, yMax, 6);
+  const yTicks = ticks(yMin, yMax, layout.yTickCount);
   const spotX = spot != null && spot >= xMin && spot <= xMax ? xOf(spot) : null;
 
   return (
@@ -179,14 +219,14 @@ export function IvSmileChart({
         onEnlarge={onEnlarge}
         onBack={onBack}
       />
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className={chartClass} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
-        <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
+      <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className={layout.className} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
+        <rect x={layout.pad.left} y={layout.pad.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
         {yTicks.map((tick) => {
           const y = yOf(tick);
           return (
             <g key={`y-${tick}`}>
-              <line x1={PAD.left} x2={PAD.left + plotW} y1={y} y2={y} stroke="#1e222d" />
-              <text x={PAD.left - 10} y={y + 5} textAnchor="end" fill="#e6e8ee" fontSize="16">
+              <line x1={layout.pad.left} x2={layout.pad.left + plotW} y1={y} y2={y} stroke="#1e222d" />
+              <text x={layout.pad.left - 8} y={y + 4} textAnchor="end" fill="#e6e8ee" fontSize={layout.tickFont}>
                 {formatIv(tick)}
               </text>
             </g>
@@ -196,8 +236,8 @@ export function IvSmileChart({
           const x = xOf(tick);
           return (
             <g key={`x-${tick}`}>
-              <line x1={x} x2={x} y1={PAD.top} y2={PAD.top + plotH} stroke="#1e222d" />
-              <text x={x} y={HEIGHT - 38} textAnchor="middle" fill="#e6e8ee" fontSize="16">
+              <line x1={x} x2={x} y1={layout.pad.top} y2={layout.pad.top + plotH} stroke="#1e222d" />
+              <text x={x} y={layout.height - 20} textAnchor="middle" fill="#e6e8ee" fontSize={layout.tickFont}>
                 {formatStrike(tick)}
               </text>
             </g>
@@ -205,25 +245,25 @@ export function IvSmileChart({
         })}
         {spotX != null ? (
           <g>
-            <line x1={spotX} x2={spotX} y1={PAD.top} y2={PAD.top + plotH} stroke="#ff9900" strokeDasharray="5 4" />
-            <text x={spotX + 6} y={PAD.top + 18} fill="#ff9900" fontSize="15">
+            <line x1={spotX} x2={spotX} y1={layout.pad.top} y2={layout.pad.top + plotH} stroke="#ff9900" strokeDasharray="5 4" />
+            <text x={spotX + 6} y={layout.pad.top + 14} fill="#ff9900" fontSize={layout.tickFont}>
               Spot
             </text>
           </g>
         ) : null}
-        {series.calls.length > 1 ? <path d={pathFor(series.calls, xOf, yOf)} fill="none" stroke={CALL_COLOR} strokeWidth="3" /> : null}
-        {series.puts.length > 1 ? <path d={pathFor(series.puts, xOf, yOf)} fill="none" stroke={PUT_COLOR} strokeWidth="3" /> : null}
+        {series.calls.length > 1 ? <path d={pathFor(series.calls, xOf, yOf)} fill="none" stroke={CALL_COLOR} strokeWidth={layout.strokeWidth} /> : null}
+        {series.puts.length > 1 ? <path d={pathFor(series.puts, xOf, yOf)} fill="none" stroke={PUT_COLOR} strokeWidth={layout.strokeWidth} /> : null}
         {series.calls.map((point) => (
-          <circle key={`c-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r="5" fill={CALL_COLOR}>
+          <circle key={`c-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r={layout.pointRadius} fill={CALL_COLOR}>
             <title>{`Call ${formatStrike(point.strike)} IV ${formatIv(point.iv)}`}</title>
           </circle>
         ))}
         {series.puts.map((point) => (
-          <circle key={`p-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r="5" fill={PUT_COLOR}>
+          <circle key={`p-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r={layout.pointRadius} fill={PUT_COLOR}>
             <title>{`Put ${formatStrike(point.strike)} IV ${formatIv(point.iv)}`}</title>
           </circle>
         ))}
-        <AxisLabels plotW={plotW} plotH={plotH} />
+        <AxisLabels layout={layout} plotW={plotW} plotH={plotH} />
       </svg>
     </section>
   );
