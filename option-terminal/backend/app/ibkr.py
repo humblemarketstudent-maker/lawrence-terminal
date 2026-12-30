@@ -937,7 +937,6 @@ def _tws_expiries_locked(item: Underlying) -> list[dict[str, Any]]:
                 "month": maturity[:6],
                 "multiplier": str(chain.multiplier or ""),
                 "exchange": exchange or item.ib_exchange,
-                "strikes": [float(strike) for strike in (chain.strikes or [])],
                 "sortDate": _sort_date(maturity),
             }
     return list(found.values())
@@ -995,17 +994,19 @@ def _tws_chain_locked(item: Underlying, expiry_id: str) -> dict[str, Any]:
     if chosen is None:
         return {"rows": [], "asOf": None, "source": "IBKR"}
     ib = _ensure_tws_locked()
-    strikes = _strikes_for_expiry(ib, item, chosen)
+    # reqSecDefOptParams strike lists are the union of every expiry. A strike
+    # that exists on the next weekly can be missing from the chosen monthly,
+    # and qualifying that pair returns IBKR error 200.
+    listed = _contracts_for_expiry(ib, item, chosen)
+    strikes = sorted({float(contract.strike) for contract in listed if getattr(contract, "strike", 0)})
     if not strikes:
         return {"rows": [], "asOf": None, "source": "IBKR"}
 
-    # Qualifying every strike at once exceeds the request timeout on a full
-    # HSI chain. Show every strike IBKR listed, and quote a window of them.
-    quote_strikes = _quote_window(strikes, _cached_spot(item.conid))
-    contracts = _qualify_quote_window(ib, item, chosen, quote_strikes)
-    snaps = _tws_option_quotes(ib, contracts) if contracts else {}
+    quote_strikes = set(_quote_window(strikes, _cached_spot(item.conid)))
+    quote_contracts = [contract for contract in listed if float(contract.strike) in quote_strikes]
+    snaps = _tws_option_quotes(ib, quote_contracts) if quote_contracts else {}
     by_key: dict[tuple[float, str], dict[str, Any]] = {}
-    for contract in contracts:
+    for contract in quote_contracts:
         right = str(contract.right or "").upper()[:1]
         by_key[(float(contract.strike), right)] = snaps.get(int(contract.conId)) or blank_side()
     rows = []
@@ -1020,21 +1021,69 @@ def _tws_chain_locked(item: Underlying, expiry_id: str) -> dict[str, Any]:
     return {"rows": rows, "asOf": datetime.utcnow().isoformat() + "Z", "source": "IBKR"}
 
 
-def _strikes_for_expiry(ib: Any, item: Underlying, chosen: dict[str, Any]) -> list[float]:
-    stored = [float(strike) for strike in (chosen.get("strikes") or [])]
-    if stored:
-        return sorted(set(stored))
+def _expiry_matches(contract_expiry: str, maturity: str) -> bool:
+    left = str(contract_expiry or "")
+    right = str(maturity or "")
+    if not left or not right:
+        return False
+    return left == right or left.startswith(right) or right.startswith(left)
+
+
+def _contracts_for_expiry(ib: Any, item: Underlying, chosen: dict[str, Any]) -> list[Any]:
+    from ib_async import FuturesOption, Option
+
+    factories = (FuturesOption, Option) if item.kind == "index" else (Option, FuturesOption)
+    exchange = str(chosen.get("exchange") or item.ib_exchange)
     trading_class = str(chosen.get("tradingClass") or "")
+    multiplier = str(chosen.get("multiplier") or "")
     maturity = str(chosen.get("maturity") or "")
-    for chain in _tws_secdef_locked(ib, item):
-        if trading_class and str(chain.tradingClass or "").upper() != trading_class:
-            continue
-        expirations = [str(value) for value in (chain.expirations or [])]
-        if maturity and maturity not in expirations:
-            continue
-        strikes = [float(strike) for strike in (chain.strikes or [])]
-        if strikes:
-            return sorted(set(strikes))
+    symbols = [item.ib_opt_symbol]
+    if trading_class and trading_class not in symbols:
+        symbols.append(trading_class)
+    exchanges = [exchange] if exchange else []
+    if item.kind == "stock" and "SMART" not in exchanges:
+        exchanges.append("SMART")
+    if not exchanges:
+        exchanges = [item.ib_exchange]
+    previous_timeout = ib.RequestTimeout
+    ib.RequestTimeout = max(previous_timeout, 18.0)
+    try:
+        for factory in factories:
+            for symbol in symbols:
+                for search_exchange in exchanges:
+                    probe = factory(
+                        symbol,
+                        maturity,
+                        exchange=search_exchange,
+                        multiplier=multiplier,
+                        currency="HKD",
+                        tradingClass=trading_class,
+                    )
+                    try:
+                        details = ib.reqContractDetails(probe)
+                    except Exception as exc:  # noqa: BLE001
+                        log.info("IBKR option list %s %s failed: %s", item.id, maturity, exc)
+                        # A timed-out chain lookup must not start another full search.
+                        if isinstance(exc, TimeoutError) or "timed out" in str(exc).lower():
+                            return []
+                        details = []
+                    found = []
+                    for row in details or []:
+                        contract = getattr(row, "contract", None)
+                        if contract is None or not getattr(contract, "conId", 0):
+                            continue
+                        if not _expiry_matches(str(getattr(contract, "lastTradeDateOrContractMonth", "") or ""), maturity):
+                            continue
+                        if trading_class and str(getattr(contract, "tradingClass", "") or "").upper() not in {"", trading_class}:
+                            continue
+                        right = str(getattr(contract, "right", "") or "").upper()[:1]
+                        if right not in {"C", "P"}:
+                            continue
+                        found.append(contract)
+                    if found:
+                        return found
+    finally:
+        ib.RequestTimeout = previous_timeout
     return []
 
 
@@ -1059,55 +1108,6 @@ def _quote_window(strikes: list[float], spot: float | None, width: int = TWS_OPT
     start = max(0, mid - width)
     end = min(len(ordered), mid + width + 1)
     return ordered[start:end]
-
-
-def _qualify_quote_window(ib: Any, item: Underlying, chosen: dict[str, Any], strikes: list[float]) -> list[Any]:
-    from ib_async import FuturesOption, Option
-
-    if not strikes:
-        return []
-    factories = (FuturesOption, Option) if item.kind == "index" else (Option, FuturesOption)
-    exchange = str(chosen.get("exchange") or item.ib_exchange)
-    trading_class = str(chosen.get("tradingClass") or "")
-    multiplier = str(chosen.get("multiplier") or "")
-    maturity = str(chosen.get("maturity") or "")
-    symbols = [item.ib_opt_symbol]
-    if trading_class and trading_class not in symbols:
-        symbols.append(trading_class)
-    previous_timeout = ib.RequestTimeout
-    ib.RequestTimeout = max(previous_timeout, 12.0)
-    try:
-        for factory in factories:
-            for symbol in symbols:
-                contracts = []
-                for strike in strikes:
-                    for right in ("C", "P"):
-                        contracts.append(
-                            factory(
-                                symbol,
-                                maturity,
-                                float(strike),
-                                right,
-                                exchange,
-                                multiplier=multiplier,
-                                currency="HKD",
-                                tradingClass=trading_class,
-                            )
-                        )
-                try:
-                    qualified = [
-                        contract
-                        for contract in ib.qualifyContracts(*contracts)
-                        if contract is not None and getattr(contract, "conId", 0)
-                    ]
-                except Exception as exc:  # noqa: BLE001
-                    log.info("IBKR option qualify %s failed: %s", item.id, exc)
-                    qualified = []
-                if qualified:
-                    return qualified
-    finally:
-        ib.RequestTimeout = previous_timeout
-    return []
 
 
 def prefetch_book_quotes() -> None:
