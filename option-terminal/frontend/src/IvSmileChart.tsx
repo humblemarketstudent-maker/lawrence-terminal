@@ -5,9 +5,50 @@ import type { ChainRow } from "./types.ts";
 
 const CALL_COLOR = "#00c853";
 const PUT_COLOR = "#ff6d3a";
-const WIDTH = 1000;
-const HEIGHT = 236;
-const PAD = { top: 18, right: 18, bottom: 36, left: 48 };
+
+type ChartLayout = {
+  width: number;
+  height: number;
+  pad: { top: number; right: number; bottom: number; left: number };
+  tickFont: number;
+  axisFont: number;
+  emptyFont: number;
+  pointRadius: number;
+  strokeWidth: number;
+  xTickCount: number;
+  yTickCount: number;
+  className: string;
+};
+
+// The chain graph previously used viewBox height 560 and rendered about 651px
+// tall on a 1440-wide window. One third of that height is viewBox height 187.
+const CHAIN_LAYOUT: ChartLayout = {
+  width: 1200,
+  height: 187,
+  pad: { top: 16, right: 18, bottom: 34, left: 58 },
+  tickFont: 12,
+  axisFont: 13,
+  emptyFont: 13,
+  pointRadius: 3,
+  strokeWidth: 1.8,
+  xTickCount: 8,
+  yTickCount: 4,
+  className: "block h-auto w-full",
+};
+
+const PANEL_LAYOUT: ChartLayout = {
+  width: 1200,
+  height: 560,
+  pad: { top: 32, right: 32, bottom: 64, left: 84 },
+  tickFont: 16,
+  axisFont: 18,
+  emptyFont: 18,
+  pointRadius: 5,
+  strokeWidth: 3,
+  xTickCount: 8,
+  yTickCount: 6,
+  className: "block h-[calc(100vh-240px)] min-h-[620px] w-full",
+};
 
 function extent(values: number[], fallbackMin: number, fallbackMax: number): [number, number] {
   if (!values.length) return [fallbackMin, fallbackMax];
@@ -46,36 +87,104 @@ function pathFor(points: IvPoint[], xOf: (strike: number) => number, yOf: (iv: n
   return points.map((point, index) => `${index === 0 ? "M" : "L"}${xOf(point.strike).toFixed(2)},${yOf(point.iv).toFixed(2)}`).join(" ");
 }
 
+function ChartFrame({
+  expiryLabel,
+  callCount,
+  putCount,
+  onEnlarge,
+  onBack,
+}: {
+  expiryLabel: string;
+  callCount: number;
+  putCount: number;
+  onEnlarge?: () => void;
+  onBack?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2">
+      <span className="text-[15px] uppercase tracking-[0.14em] text-amber">Strike versus IV</span>
+      <span className="text-[13px] text-muted">{expiryLabel}</span>
+      <span className="text-[13px] text-dim">IBKR implied volatility for this expiry. Missing IV is left off.</span>
+      <span className="ml-auto flex items-center gap-4 text-[13px]">
+        <span className="flex items-center gap-1.5 text-up">
+          <span className="inline-block h-2.5 w-5 bg-up" /> Calls {callCount}
+        </span>
+        <span className="flex items-center gap-1.5" style={{ color: PUT_COLOR }}>
+          <span className="inline-block h-2.5 w-5" style={{ background: PUT_COLOR }} /> Puts {putCount}
+        </span>
+        {onEnlarge ? (
+          <button type="button" className="h-8 border border-amber px-3 text-[12px] text-amber" onClick={onEnlarge}>
+            Enlarge graph
+          </button>
+        ) : null}
+        {onBack ? (
+          <button type="button" className="h-8 border border-border px-3 text-[12px] text-amber" onClick={onBack}>
+            Back to option chain
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function AxisLabels({ layout, plotW, plotH }: { layout: ChartLayout; plotW: number; plotH: number }) {
+  const axisX = layout.pad.left > 60 ? 26 : 16;
+  return (
+    <>
+      <text x={layout.pad.left + plotW / 2} y={layout.height - 8} textAnchor="middle" fill="#e6e8ee" fontSize={layout.axisFont}>
+        Strike
+      </text>
+      <text
+        x={axisX}
+        y={layout.pad.top + plotH / 2}
+        textAnchor="middle"
+        fill="#e6e8ee"
+        fontSize={layout.axisFont}
+        transform={`rotate(-90 ${axisX} ${layout.pad.top + plotH / 2})`}
+      >
+        IV
+      </text>
+    </>
+  );
+}
+
 export function IvSmileChart({
   rows,
   expiryLabel,
   spot,
   formatStrike,
   emptyMessage,
-  compact = false,
+  size = "chain",
+  onEnlarge,
+  onBack,
 }: {
   rows: ChainRow[];
   expiryLabel: string;
   spot: number | null;
   formatStrike: (value: number) => string;
   emptyMessage?: string;
-  compact?: boolean;
+  size?: "chain" | "panel";
+  onEnlarge?: () => void;
+  onBack?: () => void;
 }) {
+  const layout = size === "panel" ? PANEL_LAYOUT : CHAIN_LAYOUT;
   const series = useMemo(() => ivSeries(rows), [rows]);
   const points = [...series.calls, ...series.puts];
-  const plotW = WIDTH - PAD.left - PAD.right;
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const plotW = layout.width - layout.pad.left - layout.pad.right;
+  const plotH = layout.height - layout.pad.top - layout.pad.bottom;
+  const emptyText = emptyMessage || "IBKR did not publish implied volatility for this expiry. No IV points are plotted.";
 
   if (!points.length) {
     return (
-      <section className="mb-2 shrink-0 border border-border bg-panel" aria-label="Strike versus implied volatility">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border px-2 py-1">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-amber">Strike · IV</span>
-          <span className="text-[11px] text-muted">{expiryLabel}</span>
-        </div>
-        <div className={`px-3 text-[12px] text-muted ${compact ? "py-3" : "py-6"}`}>
-          {emptyMessage || "IBKR did not publish implied volatility for this expiry. No IV points are plotted."}
-        </div>
+      <section className="shrink-0 border border-border bg-panel" aria-label="Strike versus implied volatility">
+        <ChartFrame expiryLabel={expiryLabel} callCount={0} putCount={0} onEnlarge={onEnlarge} onBack={onBack} />
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className={layout.className} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
+          <rect x={layout.pad.left} y={layout.pad.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
+          <AxisLabels layout={layout} plotW={plotW} plotH={plotH} />
+          <text x={layout.pad.left + plotW / 2} y={layout.pad.top + plotH / 2} textAnchor="middle" fill="#c5c9d3" fontSize={layout.emptyFont}>
+            {emptyText}
+          </text>
+        </svg>
       </section>
     );
   }
@@ -92,38 +201,32 @@ export function IvSmileChart({
   );
   const yMin = Math.max(0, yMinRaw);
   const yMax = yMaxRaw;
-  const xOf = (strike: number) => PAD.left + ((strike - xMin) / (xMax - xMin)) * plotW;
-  const yOf = (iv: number) => PAD.top + (1 - (iv - yMin) / (yMax - yMin)) * plotH;
+  const xOf = (strike: number) => layout.pad.left + ((strike - xMin) / (xMax - xMin)) * plotW;
+  const yOf = (iv: number) => layout.pad.top + (1 - (iv - yMin) / (yMax - yMin)) * plotH;
   const xTicks = strikeTicks(
     points.map((point) => point.strike),
-    6,
+    layout.xTickCount,
   );
-  const yTicks = ticks(yMin, yMax, 5);
+  const yTicks = ticks(yMin, yMax, layout.yTickCount);
   const spotX = spot != null && spot >= xMin && spot <= xMax ? xOf(spot) : null;
 
   return (
-    <section className="mb-2 shrink-0 border border-border bg-panel" aria-label="Strike versus implied volatility">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-2 py-1">
-        <span className="text-[10px] uppercase tracking-[0.16em] text-amber">Strike · IV</span>
-        <span className="text-[11px] text-muted">{expiryLabel}</span>
-        <span className="text-[10px] text-dim">IBKR IV · missing IV omitted</span>
-        <span className="ml-auto flex items-center gap-3 text-[10px]">
-          <span className="flex items-center gap-1 text-up">
-            <span className="inline-block h-1.5 w-3 bg-up" /> Calls {series.calls.length}
-          </span>
-          <span className="flex items-center gap-1" style={{ color: PUT_COLOR }}>
-            <span className="inline-block h-1.5 w-3" style={{ background: PUT_COLOR }} /> Puts {series.puts.length}
-          </span>
-        </span>
-      </div>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className={`block w-full ${compact ? "h-[92px]" : "h-[220px]"}`} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
-        <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
+    <section className="shrink-0 border border-border bg-panel" aria-label="Strike versus implied volatility">
+      <ChartFrame
+        expiryLabel={expiryLabel}
+        callCount={series.calls.length}
+        putCount={series.puts.length}
+        onEnlarge={onEnlarge}
+        onBack={onBack}
+      />
+      <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className={layout.className} role="img" aria-label={`Strike versus IV for ${expiryLabel}`}>
+        <rect x={layout.pad.left} y={layout.pad.top} width={plotW} height={plotH} fill="#0b0e14" stroke="#1e222d" />
         {yTicks.map((tick) => {
           const y = yOf(tick);
           return (
             <g key={`y-${tick}`}>
-              <line x1={PAD.left} x2={PAD.left + plotW} y1={y} y2={y} stroke="#1e222d" />
-              <text x={PAD.left - 6} y={y + 3} textAnchor="end" fill="#8b909c" fontSize="11">
+              <line x1={layout.pad.left} x2={layout.pad.left + plotW} y1={y} y2={y} stroke="#1e222d" />
+              <text x={layout.pad.left - 8} y={y + 4} textAnchor="end" fill="#e6e8ee" fontSize={layout.tickFont}>
                 {formatIv(tick)}
               </text>
             </g>
@@ -133,8 +236,8 @@ export function IvSmileChart({
           const x = xOf(tick);
           return (
             <g key={`x-${tick}`}>
-              <line x1={x} x2={x} y1={PAD.top} y2={PAD.top + plotH} stroke="#1e222d" />
-              <text x={x} y={HEIGHT - 12} textAnchor="middle" fill="#8b909c" fontSize="11">
+              <line x1={x} x2={x} y1={layout.pad.top} y2={layout.pad.top + plotH} stroke="#1e222d" />
+              <text x={x} y={layout.height - 20} textAnchor="middle" fill="#e6e8ee" fontSize={layout.tickFont}>
                 {formatStrike(tick)}
               </text>
             </g>
@@ -142,30 +245,25 @@ export function IvSmileChart({
         })}
         {spotX != null ? (
           <g>
-            <line x1={spotX} x2={spotX} y1={PAD.top} y2={PAD.top + plotH} stroke="#ff9900" strokeDasharray="4 3" />
-            <text x={spotX + 4} y={PAD.top + 12} fill="#ff9900" fontSize="10">
+            <line x1={spotX} x2={spotX} y1={layout.pad.top} y2={layout.pad.top + plotH} stroke="#ff9900" strokeDasharray="5 4" />
+            <text x={spotX + 6} y={layout.pad.top + 14} fill="#ff9900" fontSize={layout.tickFont}>
               Spot
             </text>
           </g>
         ) : null}
-        {series.calls.length > 1 ? <path d={pathFor(series.calls, xOf, yOf)} fill="none" stroke={CALL_COLOR} strokeWidth="1.6" /> : null}
-        {series.puts.length > 1 ? <path d={pathFor(series.puts, xOf, yOf)} fill="none" stroke={PUT_COLOR} strokeWidth="1.6" /> : null}
+        {series.calls.length > 1 ? <path d={pathFor(series.calls, xOf, yOf)} fill="none" stroke={CALL_COLOR} strokeWidth={layout.strokeWidth} /> : null}
+        {series.puts.length > 1 ? <path d={pathFor(series.puts, xOf, yOf)} fill="none" stroke={PUT_COLOR} strokeWidth={layout.strokeWidth} /> : null}
         {series.calls.map((point) => (
-          <circle key={`c-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r="2.4" fill={CALL_COLOR}>
+          <circle key={`c-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r={layout.pointRadius} fill={CALL_COLOR}>
             <title>{`Call ${formatStrike(point.strike)} IV ${formatIv(point.iv)}`}</title>
           </circle>
         ))}
         {series.puts.map((point) => (
-          <circle key={`p-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r="2.4" fill={PUT_COLOR}>
+          <circle key={`p-${point.strike}`} cx={xOf(point.strike)} cy={yOf(point.iv)} r={layout.pointRadius} fill={PUT_COLOR}>
             <title>{`Put ${formatStrike(point.strike)} IV ${formatIv(point.iv)}`}</title>
           </circle>
         ))}
-        <text x={PAD.left + plotW / 2} y={HEIGHT - 1} textAnchor="middle" fill="#5c6370" fontSize="10">
-          Strike
-        </text>
-        <text x="12" y={PAD.top + plotH / 2} textAnchor="middle" fill="#5c6370" fontSize="10" transform={`rotate(-90 12 ${PAD.top + plotH / 2})`}>
-          IV
-        </text>
+        <AxisLabels layout={layout} plotW={plotW} plotH={plotH} />
       </svg>
     </section>
   );

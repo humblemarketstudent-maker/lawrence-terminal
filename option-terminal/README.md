@@ -16,11 +16,13 @@ This app is not Lawrence's Terminal. Bare codes `700`, `9988`, `1810`, `3690`, a
 ## What it shows
 
 - The main screen shows one underlying's option chain. An underlying dropdown switches among HSI, HSCEI, HSTECH, Tencent, Alibaba, Xiaomi, Meituan, and HSBC.
-- Only the selected underlying is loaded. The chain fills in as that underlying's IBKR quotes arrive.
+- Only the selected underlying is loaded. The underlying price and the listed strikes appear first, then option quotes fill in as IBKR returns them.
+- When IBKR returns a current underlying price, the chain shows strikes from 10% below that price through 10% above it. The range is recalculated from the latest IBKR underlying price each time the chain loads. The price is the underlying's IBKR last trade. A previous close is used only when IBKR returns no current underlying price. Strikes outside that range are not quoted. If IBKR returns no underlying price, the chain does not invent a spot or a strike range.
+- HSCEI option quotes use IBKR contract 26792275. IBKR names that contract HHI.HK. The trading class remains HHI.
 - The chain keeps calls on the left, strike and expiry in the middle, and puts on the right. On both sides the columns are Bid, Ask, Last, Volume, OI, IV. A field stays blank when IBKR does not return it.
 - IV is the implied volatility IBKR returns with the option quote. The terminal does not calculate IV. A missing IV stays blank.
-- The expiry dropdown lists monthly and weekly expiries from IBKR. Weeklies are marked `Weekly`.
-- The strike-versus-IV chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
+- The expiry dropdown lists monthly and weekly expiries from IBKR inside a rolling three-month window from today. Expiries that have passed, and expiries after today plus three months, are left out. On 30 Dec 2026 that keeps expiries through 30 Mar 2027. On the next day the window moves forward, drops the passed expiry, and includes a newly listed expiry only when IBKR returns it inside the new window. Weeklies are marked `Weekly`. Quotes are not requested for the excluded expiries.
+- The graph under the chain is Strike versus implied volatility for the selected expiry. Strike is across the bottom and IV is up the side. Calls and puts are drawn separately. Enlarge graph opens that same graph in its own larger panel. Back to option chain returns to the chain. The chart plots only implied volatility IBKR printed for that strike. A missing IV is left off the chart.
 - Chart, news, info opens the underlying chart, news, info, and recent trading. Stock views also show fundamentals and short-sell figures.
 - Short-sell figures come from the live HKEX daily short-selling turnover report, the stock's HKEX daily turnover, and the SFC weekly aggregated short-position CSV. Each figure keeps its report date. If today's HKEX short-selling page is not published yet, the latest published daily report is shown with that report's date.
 

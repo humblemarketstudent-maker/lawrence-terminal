@@ -24,5 +24,8 @@ class TtlCache:
         self._store[key] = (time.time() + ttl, value)
         return value
 
+    def drop(self, key: str) -> None:
+        self._store.pop(key, None)
+
     def clear(self) -> None:
         self._store.clear()

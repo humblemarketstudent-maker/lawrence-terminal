@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { api } from "./api.ts";
 import { blankPanelFor, BOOK_CHOICES, disconnectedBoard } from "./blankBoard.ts";
 import { dataFreshnessLabel, hktClock } from "./format.ts";
+import { IvSmileChart } from "./IvSmileChart.tsx";
 import { OptionPanel } from "./OptionPanel.tsx";
 import type { IbkrConfig, IbkrStatus, Panel, UnderlyingView as View } from "./types.ts";
 import { UnderlyingView } from "./UnderlyingView.tsx";
+
+function formatStrike(kind: "index" | "stock", value: number): string {
+  if (kind === "index" && Number.isInteger(value)) return value.toLocaleString("en-US");
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+}
 
 const CHECKING: IbkrStatus = {
   connected: false,
@@ -27,6 +33,7 @@ export default function App() {
   const [ibkr, setIbkr] = useState<IbkrStatus>(CHECKING);
   const [config, setConfig] = useState<IbkrConfig | null>(null);
   const [view, setView] = useState<View | null>(null);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [command, setCommand] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,11 +70,16 @@ export default function App() {
         });
         return;
       }
-      const next = await api.panel(id, expiry);
+      let received = false;
+      await api.panelEvents(id, expiry, (next) => {
+        if (loadGeneration.current !== generation) return;
+        received = true;
+        setPanel(next);
+        if (next.ibkr) setIbkr(statusFromPanel(next.ibkr, next));
+        else setIbkr(statusFromPanel(status, next));
+      });
       if (loadGeneration.current !== generation) return;
-      setPanel(next);
-      if (next.ibkr) setIbkr(statusFromPanel(next.ibkr, next));
-      else setIbkr(statusFromPanel(status, next));
+      if (!received) throw new Error("That option chain did not load from IBKR.");
     } catch {
       if (loadGeneration.current !== generation) return;
       setStatusReady(true);
@@ -117,12 +129,14 @@ export default function App() {
   async function chooseUnderlying(id: string) {
     setSelectedId(id);
     setView(null);
+    setGraphOpen(false);
     await loadSelected(id);
   }
 
   async function openUnderlying(id: string) {
     setLoading(true);
     setError(null);
+    setGraphOpen(false);
     try {
       setView(await api.underlying(id));
     } catch {
@@ -162,6 +176,7 @@ export default function App() {
       });
       setConfig(saved.config);
       setView(null);
+      setGraphOpen(false);
       await loadSelected(selectedId);
     } catch {
       setError("IBKR host or port was not accepted.");
@@ -269,6 +284,38 @@ export default function App() {
       <main className="flex min-h-0 flex-1 flex-col overflow-auto p-2">
         {view ? (
           <UnderlyingView view={view} onBack={() => setView(null)} />
+        ) : graphOpen ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className={`mb-2 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
+              {!statusReady
+                ? "Checking IBKR. This graph fills in as quotes arrive."
+                : disconnected
+                  ? "NOT CONNECTED. Trader Workstation is not connected. Option quotes are blank."
+                  : freshness === "LIVE"
+                    ? "LIVE. IBKR reports REALTIME market data."
+                    : freshness === "DELAYED"
+                      ? "DELAYED. These are IBKR delayed quotes, not live."
+                      : freshness === "FROZEN"
+                        ? "FROZEN. These IBKR quotes are not live."
+                        : "Trader Workstation is connected. Waiting for IBKR market-data status."}
+            </div>
+            <div className="mb-2 text-[13px] text-amber">
+              {panel.underlying.display} · {panel.underlying.exchange} {panel.underlying.conid}
+            </div>
+            <IvSmileChart
+              rows={panel.options.rows}
+              expiryLabel={panel.options.expiry?.label ?? "No expiry"}
+              spot={panel.quote.price}
+              formatStrike={(value) => formatStrike(panel.underlying.kind, value)}
+              emptyMessage={
+                disconnected
+                  ? "Trader Workstation is not connected. No implied volatility is plotted."
+                  : "IBKR did not publish implied volatility for this expiry. No IV points are plotted."
+              }
+              size="panel"
+              onBack={() => setGraphOpen(false)}
+            />
+          </div>
         ) : (
           <>
             <div className={`mb-2 border px-3 py-2 text-[13px] font-semibold ${live ? "border-up/40 bg-up/10 text-up" : "border-down/40 bg-down/10 text-down"}`}>
@@ -289,6 +336,7 @@ export default function App() {
               disconnected={disconnected}
               onOpen={() => void openUnderlying(panel.underlying.id)}
               onExpiry={(expiry) => void changeExpiry(expiry)}
+              onEnlargeGraph={() => setGraphOpen(true)}
             />
           </>
         )}

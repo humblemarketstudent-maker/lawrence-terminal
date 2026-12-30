@@ -17,6 +17,17 @@ def test_health_endpoints():
         assert body["ibkr"]["connected"] in {True, False}
 
 
+def test_panel_events_stream_the_selected_chain():
+    response = client.get("/api/panel/HSCEI/events")
+    assert response.status_code == 200
+    lines = [line for line in response.text.splitlines() if line.strip()]
+    assert lines
+    body = __import__("json").loads(lines[-1])
+    assert body["underlying"]["id"] == "HSCEI"
+    assert body["underlying"]["conid"] == 26792275
+    assert body["stage"] == "done"
+
+
 def test_one_panel_returns_without_loading_the_whole_board():
     response = client.get("/api/panel/HSI")
     assert response.status_code == 200

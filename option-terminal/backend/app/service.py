@@ -58,18 +58,36 @@ def options_for(item: Underlying, expiry_id: str | None = None) -> dict[str, Any
         )
     chosen = next((row for row in expiries if row["id"] == expiry_id), None) or expiries[0]
     chain = ibkr.chain_for(item, chosen["id"])
+    return _options_from_chain(item, expiries, chosen, chain)
+
+
+def _options_from_chain(
+    item: Underlying,
+    expiries: list[dict[str, Any]],
+    chosen: dict[str, Any],
+    chain: dict[str, Any],
+) -> dict[str, Any]:
     rows = chain.get("rows") or []
-    if not rows:
-        payload = _blank_options(
-            item,
-            f"IBKR did not return strikes for the {chosen.get('label') or chosen['id']} expiry of {item.name}.",
-            expiries,
+    note = OPTIONS_NOTE
+    if chain.get("strikeWindow") and chain.get("spot") is not None:
+        note = (
+            f"{OPTIONS_NOTE} Strikes shown are within 10% of the IBKR underlying price "
+            f"{chain['spot']}."
         )
+    if not rows:
+        reason = f"IBKR did not return strikes for the {chosen.get('label') or chosen['id']} expiry of {item.name}."
+        if chain.get("strikeWindow"):
+            reason = (
+                f"IBKR did not return strikes within 10% of the underlying price "
+                f"for the {chosen.get('label') or chosen['id']} expiry of {item.name}."
+            )
+        payload = _blank_options(item, reason, expiries)
         payload["expiry"] = chosen
+        payload["note"] = note
         return payload
     return {
         "available": True,
-        "reason": None,
+        "reason": None if chain.get("complete", True) else "Waiting for IBKR quotes.",
         "expiries": expiries,
         "expiry": chosen,
         "rows": rows,
@@ -77,13 +95,13 @@ def options_for(item: Underlying, expiry_id: str | None = None) -> dict[str, Any
         "source": "IBKR",
         "delayed": False,
         "atmHint": None,
-        "note": OPTIONS_NOTE,
+        "note": note,
     }
 
 
 def panel(item: Underlying, expiry_id: str | None = None) -> dict[str, Any]:
     try:
-        quote = ibkr.quote_for(item)
+        quote = ibkr.quote_for(item, fresh=True)
         options = options_for(item, expiry_id)
     except Exception as exc:  # noqa: BLE001
         log.info("Panel %s failed: %s", item.id, exc)
@@ -250,3 +268,73 @@ def desk(raw: str, expiry_id: str | None = None) -> dict[str, Any] | None:
     payload = panel(item, expiry_id)
     payload["ibkr"] = ibkr.status()
     return payload
+
+
+def panel_events(item: Underlying, expiry_id: str | None = None):
+    """Yield the selected chain as IBKR answers, without inventing prices."""
+    try:
+        link = ibkr.status()
+        quote = ibkr.quote_for(item, fresh=True)
+        payload = _panel_payload(item, quote, _blank_options(item, "Waiting for IBKR quotes."))
+        payload["ibkr"] = link
+        payload["stage"] = "quote"
+        yield payload
+        if not link.get("connected"):
+            blank = panel(item, expiry_id)
+            blank["ibkr"] = link
+            blank["stage"] = "done"
+            yield blank
+            return
+        expiries = [_public_expiry(row) for row in ibkr.expiries_for(item)]
+        if not expiries:
+            options = _blank_options(
+                item,
+                f"IBKR is connected, but it did not return option expiries for {item.name}.",
+            )
+            payload = _panel_payload(item, quote, options)
+            payload["ibkr"] = ibkr.status()
+            payload["stage"] = "done"
+            yield payload
+            return
+        chosen = next((row for row in expiries if row["id"] == expiry_id), None) or expiries[0]
+        last_options = _blank_options(item, "Waiting for IBKR quotes.", expiries)
+        last_options["expiry"] = chosen
+        payload = _panel_payload(item, quote, last_options)
+        for chain in ibkr.chain_updates(item, chosen["id"]):
+            last_options = _options_from_chain(item, expiries, chosen, chain)
+            if quote.get("price") is not None:
+                last_options["atmHint"] = quote["price"]
+            payload = _panel_payload(item, quote, last_options)
+            payload["ibkr"] = ibkr.status()
+            payload["stage"] = "done" if chain.get("complete") else "quotes"
+            yield payload
+        if payload.get("stage") != "done":
+            payload["stage"] = "done"
+            yield payload
+    except Exception as exc:  # noqa: BLE001
+        log.info("Panel stream %s failed: %s", item.id, exc)
+        quote = ibkr.disconnected_quote(item, "Trader Workstation is not connected. Option quotes are blank.")
+        options = _blank_options(item, "Trader Workstation is not connected. Option quotes are blank.")
+        payload = _panel_payload(item, quote, options)
+        payload["ibkr"] = ibkr.status()
+        payload["stage"] = "done"
+        yield payload
+
+
+def _panel_payload(item: Underlying, quote: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "underlying": {
+            "id": item.id,
+            "display": item.display,
+            "name": item.name,
+            "shortName": item.short_name,
+            "kind": item.kind,
+            "ats": item.ats,
+            "conid": item.conid,
+            "exchange": item.ib_exchange,
+            "ibSymbol": item.ib_symbol,
+        },
+        "quote": quote,
+        "options": options,
+        "asOf": _now(),
+    }
